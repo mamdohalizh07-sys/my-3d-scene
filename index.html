@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9a86a">
+<title>ثلاث بذور</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1a10; }
+  body { font-family: 'Cairo', system-ui, sans-serif; color: #fff; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  /* frame the scene as a portrait (9:16) stage on wide screens */
+  #stage { position: fixed; inset: 0; pointer-events: none; }
+
+  #caption {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 11vh);
+    padding: 0 7vw; text-align: center; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: .35em;
+  }
+  .line {
+    font-weight: 800; line-height: 1.5;
+    font-size: clamp(22px, 6.6vw, 46px);
+    text-shadow: 0 2px 0 rgba(60,25,5,.55), 0 4px 22px rgba(0,0,0,.55);
+    opacity: 0; transform: translateY(18px) scale(.96); filter: blur(6px);
+    transition: opacity 1.1s ease, transform 1.1s cubic-bezier(.2,.9,.25,1.2), filter 1.1s ease;
+  }
+  .line.show { opacity: 1; transform: none; filter: none; }
+  .line.big { font-size: clamp(28px, 8.6vw, 62px); color: #ffe08a; }
+
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(30,10,0,.55) 100%);
+  }
+  #bars::before, #bars::after {
+    content: ""; position: fixed; left: 0; right: 0; height: 5.5vh; background: #0d0704; z-index: 2;
+    transition: height 1.6s ease;
+  }
+  #bars::before { top: 0; } #bars::after { bottom: 0; }
+
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center; z-index: 5;
+    background: #2a1a10; transition: opacity .8s ease; font-weight: 600; font-size: 18px; color: #f3d2a6;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  #bar { width: 52vw; max-width: 260px; height: 4px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; margin-top: 14px; }
+  #bar i { display: block; height: 100%; width: 0; background: #ffcf7a; transition: width .2s; }
+
+  #replay {
+    position: fixed; z-index: 4; left: 50%; transform: translateX(-50%);
+    top: calc(env(safe-area-inset-top, 0px) + 5.5vh + 14px);
+    font: 700 16px 'Cairo', sans-serif; color: #3a2008; background: #ffd890;
+    border: 0; border-radius: 999px; padding: 8px 26px; box-shadow: 0 6px 20px rgba(0,0,0,.35);
+    opacity: 0; pointer-events: none; transition: opacity .8s;
+  }
+  #replay.show { opacity: 1; pointer-events: auto; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="loading"><div style="text-align:center">جاري تجهيز المشهد…<div id="bar"><i></i></div></div></div>
+<div id="vignette"></div>
+<div id="bars"></div>
+<div id="caption">
+  <div class="line" id="l1">ثلاث بذور في حفرة وحدة…</div>
+  <div class="line" id="l2">المفروض تموت…</div>
+  <div class="line big" id="l3">بس صار العكس!</div>
+</div>
+<button id="replay">↻ إعادة</button>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+// ---------------------------------------------------------------- basics
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const FOG = new THREE.Color(0xf0b582);
+scene.fog = new THREE.Fog(FOG, 22, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300);
+
+// sky: warm vertical gradient dome
+{
+  const g = new THREE.SphereGeometry(150, 32, 16);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x6f9fd0) }, mid: { value: new THREE.Color(0xf6c58f) }, low: { value: FOG.clone() },
+                sunDir: { value: new THREE.Vector3() } },
+    vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform vec3 top, mid, low, sunDir; varying vec3 vP;
+      void main(){ float h = vP.y;
+        vec3 c = mix(mid, top, smoothstep(0.05, 0.6, h));
+        c = mix(low, c, smoothstep(-0.05, 0.08, h));
+        float s = max(dot(normalize(vP), normalize(sunDir)), 0.);
+        c += vec3(1.,.75,.45) * (pow(s, 600.)*3. + pow(s, 12.)*.35);
+        gl_FragColor = vec4(c, 1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  var sky = new THREE.Mesh(g, m);
+  scene.add(sky);
+}
+
+// lights: low warm sun + soft sky fill
+const hemi = new THREE.HemisphereLight(0xffe2bd, 0x6b4325, 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffc27a, 3.4);
+sun.position.set(-9, 7, -6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -11; sun.shadow.camera.right = 11;
+sun.shadow.camera.top = 11; sun.shadow.camera.bottom = -11;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 40;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+sky.material.uniforms.sunDir.value.copy(sun.position).normalize();
+const rim = new THREE.DirectionalLight(0xffd9a8, 0.6);
+rim.position.set(6, 4, 8);
+scene.add(rim);
+
+// ---------------------------------------------------------------- helpers
+const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const smooth = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const easeOutBack = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const easeOutElastic = x => { x = clamp01(x); if (x === 0 || x === 1) return x; return Math.pow(2, -9 * x) * Math.sin((x * 10 - .75) * (2 * Math.PI / 3)) + 1; };
+const range = (t, a, b) => clamp01((t - a) / (b - a));
+
+// smooth value noise for the terrain
+function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const fbm = (x, z) => vnoise(x, z) * .55 + vnoise(x * 2.1, z * 2.1) * .3 + vnoise(x * 4.3, z * 4.3) * .15;
+
+// ---------------------------------------------------------------- ground
+function dirtTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a06a3e'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 26000; i++) {
+    const x = rand() * 512, y = rand() * 512, r = rand() * 2.2 + .3, l = rand();
+    g.fillStyle = l < .5 ? `rgba(70,40,20,${rand() * .35})` : `rgba(220,170,120,${rand() * .25})`;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 140; i++) { // pebbles
+    const x = rand() * 512, y = rand() * 512, r = rand() * 3 + 1.5;
+    g.fillStyle = `rgba(${150 + rand() * 50},${120 + rand() * 40},${95 + rand() * 30},.9)`;
+    g.beginPath(); g.ellipse(x, y, r, r * .7, rand() * 3, 0, 7); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 14);
+  t.anisotropy = 8;
+  return t;
+}
+const holeSpots = [[0, 0], [-2.2, -1.4], [2.3, -1.8], [-3.4, 1.3], [1.9, 2.1], [-1.2, -3.6], [3.8, .6], [0.4, -3.9], [-4.6, -2.4], [4.4, -3.4], [-2.5, 3.9]]
+  .map(([x, z], i) => [x, z, i === 0 ? .44 : .3 + hash(x, z) * .14]);
+const HOLE_UNIFORM = holeSpots.map(([x, z, r]) => new THREE.Vector3(x, z, r * .97));
+const groundH = (x, z) => {
+  const d = Math.hypot(x, z);
+  const flat = smooth((d - 7) / 9);            // flat play area, rolling dunes further out
+  return (fbm(x * .35, z * .35) - .5) * (.12 + flat * 2.6);
+};
+{
+  const geo = new THREE.PlaneGeometry(140, 140, 180, 180);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), h = groundH(x, z);
+    p.setY(i, h);
+    const k = .85 + fbm(x * .8 + 9, z * .8) * .3;
+    col.push(k, k * .97, k * .93);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const gm = new THREE.MeshStandardMaterial({ map: dirtTexture(), vertexColors: true, roughness: 1 });
+  gm.onBeforeCompile = sh => {
+    sh.uniforms.uHoles = { value: HOLE_UNIFORM };
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWPos;\nuniform vec3 uHoles[' + HOLE_UNIFORM.length + '];\n' + sh.fragmentShader.replace('void main() {',
+      'void main() {\n for (int i = 0; i < ' + HOLE_UNIFORM.length + '; i++) { if (distance(vWPos.xz, uHoles[i].xy) < uHoles[i].z) discard; }');
+  };
+  const ground = new THREE.Mesh(geo, gm);
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+// holes: lathe crater (bowl + rim) that blends into the ground
+const holeMat = new THREE.MeshStandardMaterial({ color: 0xa06a3e, roughness: 1, map: dirtTexture() });
+holeMat.map.repeat.set(1.2, 1.2);
+const holeInnerMat = new THREE.MeshStandardMaterial({ color: 0x3b2112, roughness: 1 });
+function makeHole(r = .42) {
+  const pts = [];
+  const N = 22;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, rr = t * r * 1.9;
+    let y;
+    if (rr < r) y = -.36 * Math.cos((rr / r) * Math.PI / 2) ** .7 + .02;
+    else { const k = (rr - r) / (r * .9); y = .055 * Math.sin(Math.min(k, 1) * Math.PI) ** 1.4 + .02 * (1 - Math.min(k, 1)) - .015 * Math.min(k, 1); }
+    pts.push(new THREE.Vector2(rr, y));
+  }
+  pts.reverse();
+  const geo = new THREE.LatheGeometry(pts, 28);
+  // darken the inside with vertex colors
+  const p = geo.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) {
+    const d = Math.hypot(p.getX(i), p.getZ(i)) / r;
+    const k = d < 1 ? .22 + .6 * d ** 2.5 : .85 + .15 * Math.min(1, d - 1);
+    col.push(k, k * .92, k * .85);
+    // a little irregular rim
+    if (d > .7) p.setY(i, p.getY(i) + (hash(p.getX(i) * 9, p.getZ(i) * 9) - .5) * .03);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const m = holeMat.clone(); m.vertexColors = true;
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.receiveShadow = true;
+  // soil pile beside the hole
+  const pile = new THREE.Mesh(new THREE.SphereGeometry(.32, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), holeMat);
+  pile.scale.set(1, .5, .8); pile.position.set(r * 2.1, 0, .1); pile.castShadow = pile.receiveShadow = true;
+  mesh.add(pile);
+  return mesh;
+}
+const HOLE = new THREE.Vector3(0, 0, 0);
+const holes = [];
+for (const [x, z, r] of holeSpots) {
+  const h = makeHole(r);
+  h.position.set(x, groundH(x, z) - .01, z);
+  h.rotation.y = rand() * 6;
+  h.children[0].visible = rand() > .3;
+  scene.add(h); holes.push(h);
+}
+
+// rocks & clods
+{
+  const geo = new THREE.DodecahedronGeometry(1, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x9c7c62, roughness: .95, flatShading: true });
+  const inst = new THREE.InstancedMesh(geo, mat, 220);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < 220; i++) {
+    let x, z; do { x = (rand() - .5) * 40; z = (rand() - .5) * 40; } while (Math.hypot(x, z) < 1.4);
+    const sc = (rand() ** 3) * .35 + .04;
+    s.set(sc * (1 + rand() * .6), sc * (.5 + rand() * .4), sc);
+    q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+    v.set(x, groundH(x, z) + sc * .2, z);
+    inst.setMatrixAt(i, m.compose(v, q, s));
+  }
+  inst.castShadow = inst.receiveShadow = true;
+  scene.add(inst);
+}
+// dry grass tufts
+{
+  const blade = new THREE.ConeGeometry(.03, .5, 3); blade.translate(0, .25, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xcaa560, roughness: 1 });
+  const inst = new THREE.InstancedMesh(blade, mat, 900);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
+  let i = 0;
+  while (i < 900) {
+    const cx = (rand() - .5) * 50, cz = (rand() - .5) * 50;
+    if (Math.hypot(cx, cz) < 5) continue;
+    for (let k = 0; k < 9 && i < 900; k++, i++) {
+      const x = cx + (rand() - .5) * .4, z = cz + (rand() - .5) * .4;
+      q.setFromEuler(new THREE.Euler((rand() - .5) * .9, rand() * 6, (rand() - .5) * .9));
+      const sc = .5 + rand() * .9; s.set(sc, sc, sc);
+      v.set(x, groundH(x, z), z);
+      inst.setMatrixAt(i, m.compose(v, q, s));
+    }
+  }
+  inst.castShadow = true;
+  scene.add(inst);
+}
+
+// floating dust motes in the sunlight
+const dust = (() => {
+  const n = 260, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = (rand() - .5) * 18; pos[i * 3 + 1] = rand() * 7; pos[i * 3 + 2] = (rand() - .5) * 18; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(1, 'rgba(255,220,160,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  const m = new THREE.PointsMaterial({ size: .07, map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .8 });
+  const p = new THREE.Points(g, m); scene.add(p); return p;
+})();
+
+// ---------------------------------------------------------------- tree (procedural)
+const tree = new THREE.Group();
+tree.position.copy(HOLE);
+scene.add(tree);
+const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b4428, roughness: .9, flatShading: true });
+const leafMats = [0x4f8f2f, 0x67a83a, 0x3c7a2a, 0x86b94a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .8, flatShading: true }));
+const branches = [];   // {mesh, delay}
+const leaves = [];     // {mesh, delay, base}
+function grow(parent, len, rad, depth, delay) {
+  const geo = new THREE.CylinderGeometry(rad * .62, rad, len, 7, 3);
+  geo.translate(0, len / 2, 0);
+  // gentle bends
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / len; p.setX(i, p.getX(i) + Math.sin(y * 3 + depth) * rad * .25); }
+  geo.computeVertexNormals();
+  const seg = new THREE.Mesh(geo, barkMat);
+  seg.castShadow = seg.receiveShadow = true;
+  parent.add(seg);
+  branches.push({ mesh: seg, delay });
+  const end = new THREE.Object3D(); end.position.y = len; seg.add(end);
+  if (depth === 0) {
+    const n = 3 + (rand() > .5 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const leafGeo = new THREE.IcosahedronGeometry(.6 + rand() * .5, 1);
+      const lp = leafGeo.attributes.position;
+      for (let i = 0; i < lp.count; i++) { const f = .85 + hash(lp.getX(i) * 5, lp.getY(i) * 5 + lp.getZ(i)) * .3; lp.setXYZ(i, lp.getX(i) * f, lp.getY(i) * f * .8, lp.getZ(i) * f); }
+      leafGeo.computeVertexNormals();
+      const l = new THREE.Mesh(leafGeo, leafMats[(rand() * 4) | 0]);
+      l.position.set((rand() - .5) * 1.1, (rand() - .1) * .7, (rand() - .5) * 1.1);
+      l.castShadow = l.receiveShadow = true;
+      end.add(l);
+      leaves.push({ mesh: l, delay: delay * .75 + .06 + rand() * .2 });
+    }
+    return;
+  }
+  const kids = depth >= 3 ? 3 : 2 + (rand() > .4 ? 1 : 0);
+  for (let k = 0; k < kids; k++) {
+    const j = new THREE.Object3D();
+    j.rotation.y = (k / kids) * Math.PI * 2 + rand() * .8;
+    j.rotation.z = .45 + rand() * .45;
+    end.add(j);
+    grow(j, len * (.68 + rand() * .12), rad * .62, depth - 1, delay + .13);
+  }
+  if (depth <= 2) { // continue upward a bit as well
+    const j = new THREE.Object3D(); j.rotation.z = (rand() - .5) * .3; end.add(j);
+    if (depth === 1) grow(j, len * .6, rad * .6, 0, delay + .13);
+  }
+}
+grow(tree, 2.3, .34, 4, 0);
+// roots flaring at the base
+for (let k = 0; k < 5; k++) {
+  const r = new THREE.Mesh(new THREE.ConeGeometry(.16, 1.1, 5), barkMat);
+  r.rotation.z = Math.PI / 2 - .25; r.position.set(.45, .02, 0);
+  const pivot = new THREE.Object3D(); pivot.rotation.y = k / 5 * Math.PI * 2 + rand() * .5; pivot.add(r);
+  r.castShadow = true; tree.add(pivot); branches.push({ mesh: pivot, delay: .05 });
+}
+const sprout = new THREE.Group(); // tiny sprout before the tree erupts
+{
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.012, .018, .22, 5), leafMats[1]); stem.position.y = .11; sprout.add(stem);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.06, 8, 6), leafMats[3]);
+    leaf.scale.set(1, .25, .55); leaf.position.set(s * .06, .21, 0); leaf.rotation.z = s * .4; sprout.add(leaf);
+  }
+  sprout.position.copy(HOLE); scene.add(sprout);
+}
+// soil mound that fills the hole
+const fill = new THREE.Mesh(new THREE.SphereGeometry(.44, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5e3a20, roughness: 1 }));
+fill.receiveShadow = true; fill.position.copy(HOLE); scene.add(fill);
+
+// seeds
+const seedMat = new THREE.MeshStandardMaterial({ color: 0xd9b26a, roughness: .5, emissive: 0xffb030, emissiveIntensity: .9 });
+const seeds = [0, 1, 2].map(() => { const s = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), seedMat); s.scale.set(1, .7, 1.4); s.castShadow = true; scene.add(s); return s; });
+
+// glow burst particles when the tree erupts
+const burst = (() => {
+  const n = 160, pos = new Float32Array(n * 3), vel = [];
+  for (let i = 0; i < n; i++) { const a = rand() * 6.28, u = rand(); vel.push(new THREE.Vector3(Math.cos(a) * u * 2, 2 + rand() * 4, Math.sin(a) * u * 2)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = dust.material.clone(); m.size = .14; m.color = new THREE.Color(0xfff0a0); m.opacity = 0;
+  const p = new THREE.Points(g, m); p.frustumCulled = false; scene.add(p);
+  return { p, vel, n };
+})();
+
+// "!" surprise marker
+const bang = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill();
+  g.lineWidth = 6; g.strokeStyle = '#3a2008'; g.stroke();
+  g.fillStyle = '#e8462a'; g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 64, 70);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  s.renderOrder = 10; s.scale.setScalar(0); scene.add(s); return s;
+})();
+
+// ---------------------------------------------------------------- models
+const manager = new THREE.LoadingManager();
+manager.onProgress = (u, l, t) => { document.querySelector('#bar i').style.width = (l / t * 100) + '%'; };
+const loader = new GLTFLoader(manager);
+const load = f => new Promise((res, rej) => loader.load(encodeURI(f), res, undefined, rej));
+
+function fitHeight(obj, h) {
+  obj.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(obj, true), size = b.getSize(new THREE.Vector3());
+  const s = h / size.y; obj.scale.multiplyScalar(s);
+  obj.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(obj, true);
+  const c = b2.getCenter(new THREE.Vector3());
+  obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= b2.min.y;
+  const wrap = new THREE.Group(); wrap.add(obj); return wrap;
+}
+function shadows(o) { o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; if (m.isSkinnedMesh) m.frustumCulled = false; } }); }
+
+let hero, mixer, bones = {};
+const [soldier, house, castle] = await Promise.all([
+  load('Soldier by KolosStudios - XT8jgwSesV.glb'),
+  load('Farm house by Poly by Google - bHyQe5jzdiQ.glb').catch(() => null),
+  load('Castle by Quaternius - opTOmcN3o9.glb').catch(() => null)
+]);
+
+{
+  const model = soldier.scene;
+  shadows(model);
+  // measure which way the model faces (foot -> toe) and turn it so it faces +Z
+  model.updateMatrixWorld(true);
+  const bn = {}; model.traverse(o => { if (o.isBone) bn[o.name.toLowerCase().replace(/[^a-z]/g, '')] = o; });
+  if (bn.footl && bn.toel) {
+    const dir = (f, t) => t.getWorldPosition(new THREE.Vector3()).sub(f.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+    const d = dir(bn.footl, bn.toel).add(bn.footr && bn.toer ? dir(bn.footr, bn.toer) : new THREE.Vector3());
+    model.rotation.y -= Math.atan2(d.x, d.z);
+  }
+  hero = fitHeight(model, 1.75);
+  scene.add(hero);
+  mixer = new THREE.AnimationMixer(model);
+  // play every clip the model ships with (this one has a "Standing" idle)
+  const clips = soldier.animations;
+  const walkClip = clips.find(c => /walk|run/i.test(c.name));
+  const idleClip = clips.find(c => /idle|stand/i.test(c.name)) || clips[0];
+  hero.userData.walkAction = walkClip ? mixer.clipAction(walkClip) : null;
+  hero.userData.idleAction = idleClip ? mixer.clipAction(idleClip) : null;
+  hero.userData.idleAction?.play();
+  hero.userData.walkAction?.play();
+  // bones by normalized name (GLTFLoader strips "." from names)
+  model.traverse(o => { if (o.isBone) { bones[o.name.toLowerCase().replace(/[^a-z]/g, '')] = o; o.userData.rest = o.quaternion.clone(); } });
+  // keep the hips over the origin (the rifle skews the bounding box)
+  model.updateMatrixWorld(true);
+  const hp = bones.hips.getWorldPosition(new THREE.Vector3());
+  model.position.x -= hp.x; model.position.z -= hp.z;
+}
+if (house) {
+  const h = fitHeight(house.scene, 5.5); shadows(h);
+  // the embedded texture in this file is truncated: fall back to a painted-wood tone
+  h.traverse(m => { if (m.isMesh && (!m.material.map || !m.material.map.image)) { m.material.map = null; m.material.color.set(0xb5653f); m.material.needsUpdate = true; } });
+  h.position.set(9, groundH(9, -11), -11); h.rotation.y = -.7; scene.add(h);
+}
+if (castle) {
+  const c = fitHeight(castle.scene, 9); shadows(c);
+  c.position.set(-20, groundH(-20, -34) - .3, -34); c.rotation.y = .5; scene.add(c);
+}
+
+// ---------------------------------------------------------------- procedural animation layer
+// rotates a bone around an axis given in WORLD space, on top of whatever the mixer set
+const _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _ax = new THREE.Vector3();
+function bendWorld(bone, axisWorld, angle) {
+  if (!bone || !angle) return;
+  bone.parent.getWorldQuaternion(_qp);
+  _ax.copy(axisWorld).applyQuaternion(_qp.invert()).normalize();
+  _q.setFromAxisAngle(_ax, angle);
+  bone.quaternion.premultiply(_q);
+  bone.updateMatrixWorld(true);
+}
+const RIGHT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3();
+
+// ---------------------------------------------------------------- timeline
+const START = new THREE.Vector3(-4.6, 0, 4.2);
+const STAND = new THREE.Vector3(-.62, 0, .55);           // where he stops, beside the hole
+const BACK = new THREE.Vector3(-1.9, 0, 2.2);            // where he stumbles back to
+const T = { walk0: 1.2, walk1: 8.2, kneel: 8.6, seeds: [9.8, 11.0, 12.2], rise: 13.4, fill: 13.9, sprout: 14.6, tree: 16.2, surprise: 16.6, end: 26 };
+const lines = [[2.0, 'l1'], [9.6, 'l2'], [16.8, 'l3']];
+let t0 = performance.now() / 1000, last = t0;
+
+const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), lookTmp = new THREE.Vector3();
+let camInit = false;
+
+function heroPose(t) {
+  const ud = hero.userData;
+  let pos = new THREE.Vector3(), yaw = 0, walkAmt = 0, phase = 0, crouch = 0, lean = 0, lookUp = 0, hop = 0;
+  const dirIn = STAND.clone().sub(START);
+  const yawIn = Math.atan2(dirIn.x, dirIn.z);
+  const toHole = HOLE.clone().sub(STAND), yawHole = Math.atan2(toHole.x, toHole.z);
+
+  if (t < T.walk1) {
+    const k = range(t, T.walk0, T.walk1);
+    // ease in/out on distance, cadence follows speed
+    const e = k < .08 ? (k / .08) ** 2 * .04 : k > .92 ? 1 - ((1 - k) / .08) ** 2 * .04 : .04 + (k - .08) / .84 * .92;
+    pos.lerpVectors(START, STAND, e);
+    const dist = START.distanceTo(STAND) * e;
+    phase = dist / .62 * Math.PI;   // one step per ~0.62 m
+    walkAmt = t > T.walk0 && t < T.walk1 ? Math.min(1, range(t, T.walk0, T.walk0 + .5), range(t, T.walk1, T.walk1 - .4)) : 0;
+    yaw = yawIn;
+  } else if (t < T.surprise) {
+    pos.copy(STAND);
+    yaw = yawIn + (yawHole - yawIn) * smooth(range(t, T.walk1, T.kneel + .3));
+    crouch = smooth(range(t, T.kneel, T.kneel + .8)) * (1 - smooth(range(t, T.rise, T.rise + .8)));
+    lean = crouch;
+    // look at the sprout, then up as the tree erupts
+    lookUp = smooth(range(t, T.tree - .2, T.surprise)) * .5;
+  } else {
+    const k = range(t, T.surprise, T.surprise + 1.1);
+    const e = 1 - (1 - k) ** 3;
+    pos.lerpVectors(STAND, BACK, e);
+    hop = Math.sin(clamp01(k * 2.2) * Math.PI) * .28;          // startled jump
+    yaw = yawHole;
+    phase = e * 4 * Math.PI;
+    walkAmt = Math.sin(k * Math.PI) * .9;
+    lean = -smooth(range(t, T.surprise, T.surprise + .4)) * .65 * (1 - .5 * smooth(range(t, T.surprise + 2, T.surprise + 4)));
+    lookUp = .5 + .5 * smooth(range(t, T.surprise, T.surprise + 1.5));
+  }
+  pos.y = groundH(pos.x, pos.z) + hop + Math.abs(Math.sin(phase)) * .05 * walkAmt - crouch * .42;
+  hero.position.copy(pos);
+  hero.rotation.y = yaw;
+  return { walkAmt, phase, crouch, lean, lookUp };
+}
+
+function applyBones(p) {
+  hero.updateMatrixWorld(true);
+  RIGHT.set(1, 0, 0).applyQuaternion(hero.quaternion);
+  FWD.set(0, 0, 1).applyQuaternion(hero.quaternion);
+  const b = bones;
+  const hasWalkClip = !!hero.userData.walkAction;
+  if (!hasWalkClip && p.walkAmt > 0) {
+    const s = Math.sin(p.phase), w = p.walkAmt;
+    bendWorld(b.uplegl, RIGHT, -s * .55 * w);
+    bendWorld(b.uplegr, RIGHT, s * .55 * w);
+    bendWorld(b.legl, RIGHT, Math.max(0, s) * .8 * w);
+    bendWorld(b.legr, RIGHT, Math.max(0, -s) * .8 * w);
+    bendWorld(b.hips, UP, s * .12 * w);
+    bendWorld(b.chest, UP, -s * .16 * w);
+  }
+  if (p.crouch > 0) {   // kneel: left foot planted, right knee on the ground
+    const c = p.crouch;
+    bendWorld(b.uplegl, RIGHT, -1.2 * c);
+    bendWorld(b.legl, RIGHT, 1.5 * c);
+    bendWorld(b.uplegr, RIGHT, -.05 * c);
+    bendWorld(b.legr, RIGHT, 1.3 * c);
+    bendWorld(b.footr, RIGHT, .5 * c);
+  }
+  if (p.lean) bendWorld(b.spine, RIGHT, p.lean * .45);
+  if (p.lean > 0) bendWorld(b.chest, RIGHT, p.lean * .3);
+  if (p.lookUp) bendWorld(b.neck, RIGHT, -p.lookUp * .45), bendWorld(b.head, RIGHT, -p.lookUp * .4);
+}
+
+function update(t, dt) {
+  // reset to rest so the procedural layer never accumulates on bones the clip doesn't drive
+  for (const k in bones) bones[k].quaternion.copy(bones[k].userData.rest);
+  mixer.update(dt);
+  const p = heroPose(t);
+  applyBones(p);
+
+  // seeds: appear in the hand, then drop one by one into the hole
+  const hand = bones.handl || bones.handr;
+  const handPos = new THREE.Vector3(); hand.getWorldPosition(handPos);
+  seeds.forEach((s, i) => {
+    const ts = T.seeds[i];
+    const target = HOLE.clone().add(new THREE.Vector3((i - 1) * .09, -.24, (i % 2) * .06 - .03));
+    if (t < ts - 1.0) { s.visible = false; return; }
+    s.visible = t < T.fill + .4;
+    if (t < ts) { // resting in the hand, gently rolling
+      s.position.copy(handPos).add(new THREE.Vector3((i - 1) * .04, .03, 0));
+      s.scale.setScalar(smooth(range(t, ts - 1, ts - .7))).multiply(new THREE.Vector3(1, .7, 1.4));
+    } else {
+      const k = range(t, ts, ts + .55);
+      const from = handPos.clone();
+      s.position.lerpVectors(from, target, k);
+      s.position.y = THREE.MathUtils.lerp(from.y, target.y, k * k) + Math.sin(k * Math.PI) * .12;
+      s.rotation.x += dt * 9;
+      s.scale.set(1, .7, 1.4);
+      if (k >= 1) s.position.copy(target);
+    }
+  });
+
+  // hole gets covered
+  const f = smooth(range(t, T.fill, T.fill + .7));
+  fill.visible = f > 0;
+  fill.scale.set(.15 + f * .85, Math.max(.001, f * .28), .15 + f * .85);
+  fill.position.y = HOLE.y - .3 + f * .3;
+
+  // tiny sprout pops, then the tree erupts out of it
+  const sp = easeOutBack(range(t, T.sprout, T.sprout + .8)) * (1 - smooth(range(t, T.tree, T.tree + .5)));
+  sprout.visible = sp > .01; sprout.scale.setScalar(sp * 1.4);
+  sprout.rotation.z = Math.sin(t * 3) * .1;
+
+  const g = range(t, T.tree, T.tree + 5);
+  tree.visible = g > 0;
+  for (const br of branches) {
+    const k = easeOutElastic(range(g, br.delay, br.delay + .35));
+    br.mesh.scale.set(Math.max(.001, .3 + k * .7), Math.max(.001, k), Math.max(.001, .3 + k * .7));
+  }
+  for (const lf of leaves) {
+    const k = easeOutBack(range(g, lf.delay, lf.delay + .25));
+    lf.mesh.scale.setScalar(Math.max(.001, k));
+    lf.mesh.rotation.y = Math.sin(t * 1.3 + lf.delay * 20) * .06;
+  }
+  tree.rotation.z = Math.sin(t * .8) * .008 * smooth(g * 2);
+
+  // golden burst
+  const bk = range(t, T.tree, T.tree + 3.2);
+  burst.p.material.opacity = bk > 0 && bk < 1 ? Math.sin(bk * Math.PI) : 0;
+  const bp = burst.p.geometry.attributes.position;
+  for (let i = 0; i < burst.n; i++) {
+    const v = burst.vel[i], tt = bk * 3.2;
+    bp.setXYZ(i, HOLE.x + v.x * tt, .1 + v.y * tt - 1.1 * tt * tt * .5, HOLE.z + v.z * tt);
+  }
+  bp.needsUpdate = true;
+
+  // surprise "!"
+  const head = bones.head; const hp = new THREE.Vector3(); head.getWorldPosition(hp);
+  const bs = easeOutBack(range(t, T.surprise + .1, T.surprise + .45)) * (1 - smooth(range(t, T.surprise + 3.2, T.surprise + 3.6)));
+  bang.scale.setScalar(bs * .6);
+  bang.position.copy(hp).add(new THREE.Vector3(0, .55 + Math.sin(t * 8) * .03, 0));
+
+  dust.rotation.y = t * .01;
+  dust.position.y = Math.sin(t * .3) * .2;
+
+  // captions
+  for (const [at, id] of lines) document.getElementById(id).classList.toggle('show', t > at);
+  document.getElementById('replay').classList.toggle('show', t > T.end);
+
+  // ------------------------------------------------ cinematic camera
+  const aspect = camera.aspect;
+  const portrait = aspect < 1;
+  const treeK = smooth(range(t, T.tree, T.tree + 4));
+  const kneelK = smooth(range(t, T.walk1 - 1, T.kneel + .6));
+  // follow the hero, then frame the tree
+  const follow = hero.position.clone(); follow.y = .9;
+  const mid = hero.position.clone().multiplyScalar(.55).add(HOLE.clone().multiplyScalar(.45)); mid.y = .55;
+  camTarget.copy(follow).lerp(mid, kneelK);
+  camTarget.lerp(new THREE.Vector3(BACK.x * .45, 3.1, BACK.z * .45), treeK);
+  const ang = -0.35 + t * 0.06;                                  // slow orbit
+  let radius = 6.2 - kneelK * 2.6 * (1 - treeK) + treeK * 5.6;
+  let height = 2.3 - kneelK * 1.1 * (1 - treeK) + treeK * 1.2;
+  if (portrait) { radius *= 1 + (1 / aspect - 1) * .38; height *= 1.05; }
+  camPos.set(camTarget.x + Math.sin(ang) * radius, camTarget.y + height - .6 * treeK, camTarget.z + Math.cos(ang) * radius);
+  if (!camInit) { camera.position.copy(camPos); lookTmp.copy(camTarget); camInit = true; }
+  const lerp = 1 - Math.exp(-dt * 2.2);
+  camera.position.lerp(camPos, lerp);
+  lookTmp.lerp(camTarget, lerp);
+  camera.position.y += Math.sin(t * .7) * .002;                 // breathing hand-held feel
+  camera.lookAt(lookTmp);
+  sun.target.position.copy(lookTmp); sun.position.copy(lookTmp).add(new THREE.Vector3(-9, 7, -6));
+}
+
+function restart() { t0 = performance.now() / 1000; camInit = false; }
+document.getElementById('replay').addEventListener('click', restart);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 58 : 45;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// allow deterministic preview: ?t=12 jumps to second 12
+const qs = new URLSearchParams(location.search);
+const qt = parseFloat(qs.get('t'));
+if (!isNaN(qt)) t0 -= qt;
+const frozen = qs.has('freeze') && !isNaN(qt);
+
+renderer.setAnimationLoop(() => {
+  const now = performance.now() / 1000;
+  const dt = Math.min(.05, now - last); last = now;
+  update(frozen ? qt : now - t0, dt);
+  renderer.render(scene, camera);
+});
+document.getElementById('loading').classList.add('hide');
+</script>
+</body>
+</html>
