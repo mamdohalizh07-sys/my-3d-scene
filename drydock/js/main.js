@@ -846,7 +846,7 @@ function buildBarnacles() {
       const off = V((hash(k * 1.9) - 0.5), (hash(k * 2.3) - 0.5), (hash(k * 4.7) - 0.5)).multiplyScalar(2.4);
       off.addScaledVector(nrm, -off.dot(nrm));
       const pp = hp.clone().add(off).addScaledVector(nrm, -0.02);
-      q.setFromUnitVectors(z, nrm); const r = 0.08 + Math.pow(hash(k * 6.1), 2) * 0.26; s.set(r, r, r * (0.6 + hash(k) * 0.4));
+      q.setFromUnitVectors(z, nrm); const r = 0.12 + Math.pow(hash(k * 6.1), 2) * 0.34; s.set(r, r, r * (0.6 + hash(k) * 0.4));
       m.compose(pp.applyMatrix4(inv), q.premultiply(new THREE.Quaternion().setFromRotationMatrix(inv)), s);
       barnacles.setMatrixAt(k, m); col.setHSL(0.1 + hash(k * 7) * 0.04, 0.08 + hash(k * 8) * 0.16, 0.45 + hash(k * 9) * 0.35); barnacles.setColorAt(k, col); k++;
     }
