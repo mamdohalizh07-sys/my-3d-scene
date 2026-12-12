@@ -1,0 +1,21 @@
+الحقوق — فيديو «كيف تشتغل محطة الكهرباء النووية»
+=====================================================
+
+مجسمات (Sketchfab) — ترخيص CC-BY 4.0، لازم ذكر اسم صاحبها:
+- "Generator" — shashkinv1ad
+  https://sketchfab.com/3d-models/generator-b05f7268196b486aa50820174288f69c
+- "Power Generator - Bobov (Game)" — Tavo Passos
+  https://sketchfab.com/3d-models/power-generator-bobov-game-b0ab8b9efbdd47588c93533dc7e5828c
+
+مجسمات بدون معلومات ترخيص داخل الملف (لازم تأكيد المصدر والترخيص):
+- "Transmission Tower" — iPoly3D   (models/transmission_tower.glb)
+- "Power Box" — J-Toastie          (models/power_box.glb)
+
+Poly Haven (polyhaven.com) — ترخيص CC0، ما يحتاج ذكر اسم:
+- سماء HDR: kloppenheim_06_puresky
+- خامات: concrete_wall_008, brushed_concrete, corrugated_iron, coast_sand_01, asphalt_01
+
+مكتبة three.js — ترخيص MIT (lib/LICENSE-three.txt)
+خط Cairo — ترخيص SIL OFL (fonts/OFL.txt)
+
+باقي العناصر (أبراج التبريد، مبنى المفاعل، وعاء الضغط، الوقود، القضبان، البخار، الذرات) مبنية بالكود.
