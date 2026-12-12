@@ -823,7 +823,7 @@ function buildUnderwater() {
 }
 function buildBarnacles() {
   // place on hull bottom/lower sides (ship in sea pose)
-  const geo = new THREE.LatheGeometry([new THREE.Vector2(0.0, 0.0), new THREE.Vector2(1.0, 0.0), new THREE.Vector2(0.85, 0.45), new THREE.Vector2(0.5, 0.8), new THREE.Vector2(0.3, 0.75), new THREE.Vector2(0.22, 0.55)], 9);
+  const geo = new THREE.LatheGeometry([new THREE.Vector2(0.0, 0.0), new THREE.Vector2(1.0, 0.0), new THREE.Vector2(0.85, 0.45), new THREE.Vector2(0.5, 0.8), new THREE.Vector2(0.3, 0.75), new THREE.Vector2(0.22, 0.6), new THREE.Vector2(0.0, 0.62)], 9);
   geo.rotateX(Math.PI / 2); // axis +z = surface normal
   const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { const k = 1 + (hash(i * 3.3) - 0.5) * 0.25; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i)); } geo.computeVertexNormals();
   const mat = patch(new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.85, map: T.concrete2.map, emissive: 0x1b2a26, emissiveIntensity: 1 }), { caustic: true });
@@ -834,19 +834,19 @@ function buildBarnacles() {
   while (k < N && tries < 5000) {
     tries++;
     // cluster centres
-    const cx = -72 + hash(tries * 1.7) * 84, cz = (hash(tries * 2.9) - 0.5) * 24;
+    const cx = (hash(tries * 1.7) - 0.5) * 130, cz = (hash(tries * 2.9) - 0.5) * 24;
     const lp = V(cx, -10, cz).applyMatrix4(ship.matrixWorld); const dir = hash(tries * 5.1) < 0.65 ? V(0, 1, 0) : V(0, 0.25, 0);
     let o, d;
     if (dir.y > 0.5) { o = lp; d = dir; } else { const sd = hash(tries * 7.7) < 0.5 ? -1 : 1; o = V(cx, -3 - hash(tries * 9.1) * 3.5, sd * 20).applyMatrix4(ship.matrixWorld); d = V(0, 0, -sd).transformDirection(ship.matrixWorld); }
     ray.set(o, d.normalize()); ray.far = 40; const h = ray.intersectObjects(hullMeshes, false); if (!h.length) continue;
     const hp = h[0].point; if (hp.y > -0.7) continue;
     const nrm = h[0].face.normal.clone().transformDirection(h[0].object.matrixWorld);
-    const cl = 6 + Math.floor(hash(tries * 3.1) * 22);
+    const cl = 14 + Math.floor(hash(tries * 3.1) * 30);
     for (let c = 0; c < cl && k < N; c++) {
       const off = V((hash(k * 1.9) - 0.5), (hash(k * 2.3) - 0.5), (hash(k * 4.7) - 0.5)).multiplyScalar(2.4);
       off.addScaledVector(nrm, -off.dot(nrm));
       const pp = hp.clone().add(off).addScaledVector(nrm, -0.02);
-      q.setFromUnitVectors(z, nrm); const r = 0.07 + Math.pow(hash(k * 6.1), 2) * 0.22; s.set(r, r, r * (0.45 + hash(k) * 0.35));
+      q.setFromUnitVectors(z, nrm); const r = 0.08 + Math.pow(hash(k * 6.1), 2) * 0.26; s.set(r, r, r * (0.6 + hash(k) * 0.4));
       m.compose(pp.applyMatrix4(inv), q.premultiply(new THREE.Quaternion().setFromRotationMatrix(inv)), s);
       barnacles.setMatrixAt(k, m); col.setHSL(0.1 + hash(k * 7) * 0.04, 0.08 + hash(k * 8) * 0.16, 0.45 + hash(k * 9) * 0.35); barnacles.setColorAt(k, col); k++;
     }
@@ -909,7 +909,7 @@ function buildSection() {
   });
   const CS = 40, CX = XC - 20;
   const cf = new THREE.Mesh(new THREE.PlaneGeometry(CS, CS), crackMat); cf.rotation.x = -Math.PI / 2; cf.position.set(CX, FLOOR + 0.02, 0); cf.renderOrder = 3; SG.add(cf);
-  const cf2 = new THREE.Mesh(new THREE.PlaneGeometry(CS, CS), crackMat); cf2.rotation.x = -Math.PI / 2; cf2.rotation.z = 1.3; cf2.position.set(XC - 56, FLOOR + 0.02, 2); cf2.renderOrder = 3; SG.add(cf2);
+  const cf2 = new THREE.Mesh(new THREE.PlaneGeometry(CS, CS), crackMat); cf2.rotation.x = -Math.PI / 2; cf2.rotation.z = 1.3; cf2.position.set(XC - 60, FLOOR + 0.02, 2); cf2.renderOrder = 3; cf2.visible = false; SG.add(cf2);
   { // water seeping / spurting out of the cracks
     const segs = T.crack.userData.segs.filter(sg => sg[3] > 6 && Math.abs((sg[1] - 0.5) * CS) < 15).filter((sg, i) => i % 3 === 0).slice(0, 90);
     const NP = segs.length * 14, pp = new Float32Array(NP * 3), sd = new Float32Array(NP * 4);

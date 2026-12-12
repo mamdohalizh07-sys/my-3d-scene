@@ -158,7 +158,7 @@ export function crackTex(N = 1024, seed = 31) {
     for (let i = 0; i < len; i++) {
       const nx = x + Math.cos(ang) * 6, ny = y + Math.sin(ang) * 6; t += 1;
       segs.push([x, y, nx, ny, w, t]); x = nx; y = ny; ang += (rnd() - 0.5) * 0.7; w *= 0.992;
-      if (depth < 3 && rnd() < 0.06) crack(x, y, ang + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.6), len * 0.5, w * 0.7, t, depth + 1);
+      if (depth < 2 && rnd() < 0.035) crack(x, y, ang + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.6), len * 0.5, w * 0.7, t, depth + 1);
     }
   }
   for (let k = 0; k < 4; k++) { const a0 = rnd() * 6.28; const x0 = N * (0.42 + rnd() * 0.16), y0 = N * (0.42 + rnd() * 0.16);
