@@ -161,11 +161,19 @@ export function crackTex(N = 1024, seed = 31) {
       if (depth < 3 && rnd() < 0.06) crack(x, y, ang + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.6), len * 0.5, w * 0.7, t, depth + 1);
     }
   }
-  for (let k = 0; k < 7; k++) crack(N * (0.3 + rnd() * 0.4), N * (0.3 + rnd() * 0.4), rnd() * 6.28, 70 + rnd() * 60, 5, 0, 0);
+  for (let k = 0; k < 6; k++) { const a0 = rnd() * 6.28; const x0 = N * (0.42 + rnd() * 0.16), y0 = N * (0.42 + rnd() * 0.16);
+    crack(x0, y0, a0, 85 + rnd() * 50, 13, 0, 0); crack(x0, y0, a0 + Math.PI + (rnd() - 0.5) * 0.6, 60 + rnd() * 40, 11, 0, 1); }
   const tmax = Math.max(...segs.map(s => s[5]));
   g.lineCap = 'round';
+  // wet halo in B (blurred), then crack lines (R = line, G = reveal order)
+  { const hc = document.createElement('canvas'); hc.width = hc.height = N; const hg = hc.getContext('2d'); hg.lineCap = 'round'; hg.strokeStyle = 'rgb(0,0,255)';
+    for (const s of segs) { hg.lineWidth = s[4] * 5; hg.beginPath(); hg.moveTo(s[0], s[1]); hg.lineTo(s[2], s[3]); hg.stroke(); }
+    g.filter = 'blur(18px)'; g.drawImage(hc, 0, 0); g.filter = 'none'; }
+  g.globalCompositeOperation = 'lighter';
   for (const s of segs) { const ord = Math.round(s[5] / tmax * 255); g.strokeStyle = `rgb(255,${ord},0)`; g.lineWidth = s[4]; g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t;
+  g.globalCompositeOperation = 'source-over';
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8;
+  t.userData = { segs: segs.map(s => [s[0] / N, s[1] / N, s[5] / tmax, s[4]]) }; return t;
 }
 // soft radial sprite for spray / particles
 export function sprite(N = 64) {

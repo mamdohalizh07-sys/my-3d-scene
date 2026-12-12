@@ -148,14 +148,17 @@ float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h
 vec3 capColor(int kind, vec3 p){
   vec2 q = abs(uCapPlane.x)>0.5 ? p.zy : p.xy;
   float n = vn(q*1.3)*0.6+vn(q*4.1)*0.4;
-  if(kind==1){ // soil strata
-    float y = p.y + (vn(vec2(q.x*0.05,0.))-0.5)*1.6 + (n-0.5)*0.5;
+  if(kind==1){ // soil strata: topsoil / sand / silty clay / sand+gravel / clay / rock
+    float y = p.y + (vn(vec2(q.x*0.045,3.))-0.5)*2.2 + (n-0.5)*0.45;
+    float peb = smoothstep(0.80,0.86, vn(q*3.1+7.)) ; float peb2 = smoothstep(0.83,0.88, vn(q*1.4+3.));
     vec3 c;
-    if(y>0.6) c=vec3(0.24,0.17,0.11);
-    else if(y>-8.5) c=mix(vec3(0.42,0.31,0.19),vec3(0.36,0.26,0.16),smoothstep(0.3,0.7,fract(y*0.33+n*0.2)));
-    else if(y>-22.) c=vec3(0.27,0.21,0.15)+vec3(0.02,0.015,0.01)*sin(y*1.7+n*2.);
-    else c=vec3(0.33,0.26,0.18);
-    return c*(0.88+n*0.24);
+    if(y>1.0) c=mix(vec3(0.20,0.14,0.09),vec3(0.27,0.19,0.12),n);
+    else if(y>-5.5) { c=mix(vec3(0.70,0.57,0.38),vec3(0.62,0.50,0.33),smoothstep(0.35,0.65,fract(y*0.9+n*0.4))); c=mix(c,vec3(0.5,0.47,0.42),peb*0.4); }
+    else if(y>-9.5) c=mix(vec3(0.44,0.35,0.26),vec3(0.38,0.30,0.22),fract(y*1.3+n*0.6));
+    else if(y>-20.) { c=vec3(0.56,0.48,0.36); c=mix(c,vec3(0.40,0.39,0.37),peb); c=mix(c,vec3(0.30,0.29,0.28),peb2*0.7); }
+    else if(y>-30.) c=mix(vec3(0.36,0.30,0.25),vec3(0.31,0.26,0.22),smoothstep(0.4,0.6,fract(y*0.4+n*0.3)));
+    else { float rk=vn(q*0.6); c=mix(vec3(0.40,0.39,0.37),vec3(0.30,0.30,0.29),smoothstep(0.45,0.55,rk)); c*=1.0-smoothstep(0.93,0.98,vn(q*2.2))*0.5; }
+    return c*(0.9+n*0.2);
   }
   if(kind==2){ // concrete with aggregate
     float a = smoothstep(0.7,0.85, vn(q*6.))*0.05;
@@ -166,6 +169,7 @@ vec3 capColor(int kind, vec3 p){
   if(kind==4){ float r=0.5+0.5*sin(length(q*3.)*9.); return vec3(0.46,0.33,0.2)*(0.85+r*0.2); } // wood
   if(kind==5){ float g=vn(q*5.); return mix(vec3(0.24,0.23,0.21),vec3(0.46,0.44,0.41),smoothstep(0.4,0.55,g))*(0.85+n*0.25); } // gravel
   if(kind==6) return vec3(0.12,0.13,0.14); // pipe
+  if(kind==7){ float a = smoothstep(0.7,0.85, vn(q*6.))*0.04; return vec3(0.30,0.31,0.32)*(0.95+n*0.08) - a; } // fresh concrete
   return vec3(0.5);
 }`;
 function patch(mat, o = {}) {
@@ -194,7 +198,8 @@ function patch(mat, o = {}) {
     if (o.foul) mapAdd += `{ float fn = texture2D(uMacro, vWP.xz*0.09+vWP.y*0.05).r; float fn2 = texture2D(uMacro, vWP.xy*0.37).r;
         float under = 1.0 - smoothstep(-0.9, -0.2, vWP.y);
         float m = under * uFoul * smoothstep(0.35, 0.65, fn*0.7+fn2*0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.30,0.33,0.18), vec3(0.48,0.27,0.12), fn2), m*0.8); }\n`;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.27,0.31,0.16), vec3(0.50,0.25,0.10), smoothstep(0.3,0.7,fn2)), m*0.92);
+        float rs = smoothstep(0.55, 0.75, texture2D(uMacro, vec2(vWP.x*0.6+vWP.z*0.6, vWP.y*0.15)).r) * under * uFoul; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42,0.20,0.08), rs*0.7); }\n`;
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + mapAdd);
     if (o.wet) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= mix(1.0, 0.3, wetM);');
     let tail = '';
@@ -204,6 +209,8 @@ function patch(mat, o = {}) {
         float depthF = exp(-max(0.0,-vWP.y)*0.06);
         outgoingLight += diffuseColor.rgb * min(c1,c2) * 5.0 * uCaustic * up * depthF; }\n`;
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', tail + '#include <opaque_fragment>');
+    if (o.holeKill) sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uCapOn > 0.5 && gl_FrontFacing && abs(vWP.z) < 22.8 && vWP.x > -206.6 && vWP.y < 2.4) discard;`);
     if (o.cap) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
         if (uCapOn > 0.5 && !gl_FrontFacing) {
@@ -217,7 +224,7 @@ function patch(mat, o = {}) {
   mat.customProgramCacheKey = () => JSON.stringify(o);
   return mat;
 }
-const CAP = { soil: 1, concrete: 2, steel: 3, wood: 4, gravel: 5, pipe: 6 };
+const CAP = { soil: 1, concrete: 2, steel: 3, wood: 4, gravel: 5, pipe: 6, fresh: 7 };
 
 // box-projected world UVs (metres / scale)
 function boxUV(geo, scale = 4, mtx) {
@@ -303,7 +310,7 @@ function buildWorld() {
   // ---------- materials
   M.concrete = patch(stdMat(rep(T.concrete, 1), { color: 0xe6e2da }), { stain: true, wet: true, cap: CAP.concrete });
   M.floor = patch(stdMat(rep(T.concrete2, 1 / 2), { color: 0xc4c0b8 }), { wet: true, cap: CAP.concrete, macro: 0.02 });
-  M.quay = patch(stdMat(rep(T.concrete, 1)), { stain: true, cap: CAP.soil });
+  M.quay = patch(stdMat(rep(T.concrete, 1)), { stain: true, cap: CAP.soil, holeKill: true });
   M.land = patch(stdMat(rep(T.soil, 1 / 8), { color: 0xc9b9a4 }), { macro: 0.004, cap: CAP.soil });
   M.apron = patch(stdMat(rep(T.apron, 1 / 6), { color: 0xd0cbc2 }), { macro: 0.01, clip: true });
   M.seabed = patch(stdMat(rep(T.sand, 1 / 6), { color: 0xd8d0c0 }), { macro: 0.01, cap: CAP.soil, caustic: true });
@@ -327,10 +334,10 @@ function buildWorld() {
   sea = makeWater(seaGeo, { color: 0x0f4a55, size: 0.75, dist: 2.2 });
   G.always.add(sea);
   // foam masks
-  FOAM.coast = foamMask('coast'); FOAM.dock = foamMask('dock');
+  FOAM.coast = foamMask('coast'); FOAM.dock = foamMask('dock'); FOAM.gate = foamMask('gate');
   // dock water (inside dock)
   const dg = new THREE.PlaneGeometry(DX1 - 1.55 - DX0, 43); dg.rotateX(-Math.PI / 2); dg.translate((DX0 + DX1 - 1.55) / 2, 0, 0);
-  dockWater = makeWater(dg, { color: 0x175a5c, size: 0.9, dist: 1.6, alpha: 0.999 });
+  dockWater = makeWater(dg, { color: 0x2b6e69, size: 1.3, dist: 0.5, alpha: 0.999 }); dockWater.material.uniforms.deepColor.value.set(0x123f3d);
   G.dock.add(dockWater);
 
   // ---------- seabed (sea side), deep soil block for sections
@@ -365,7 +372,7 @@ function makeWater(geo, o) {
 const FOAM = {};
 function foamMask(kind) {
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
-  const rect = kind === 'coast' ? [-160, -240, 320, 480] : [-215, -120, 335, 240];
+  const rect = kind === 'coast' ? [-160, -240, 320, 480] : kind === 'gate' ? [0, -40, 80, 90] : [-215, -120, 335, 240];
   g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
   const P = (x, z) => [(x - rect[0]) / rect[2] * N, (z - rect[1]) / rect[3] * N];
   const line = (pts, w, a, blur) => { g.filter = `blur(${blur}px)`; g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); };
@@ -379,6 +386,11 @@ function foamMask(kind) {
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }
     // pit rim
     { const rim = []; for (let a = 0; a <= 6.3; a += 0.05) { const c = Math.cos(a), s2 = Math.sin(a); const k = Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s2), 4), -0.25) * 0.93; rim.push([PIT.cx + PIT.a * c * k, PIT.b * s2 * k]); } line(rim, 7, 0.6, 5); }
+  } else if (kind === 'gate') {
+    const th = 0.35, c = Math.cos(th), s2 = Math.sin(th);
+    const W = (lx, lz) => [38 + lx * c + lz * s2, 4 - lx * s2 + lz * c];
+    const ring = [W(-6.5, -21.4), W(-1.5, -21.4), W(-1.5, 21.4), W(-6.5, 21.4), W(-6.5, -21.4)];
+    line(ring, 5, 0.95, 3); line(ring, 16, 0.4, 9);
   } else {
     const q = [[0, -120], [0, -22.5], [-1.5, -21], [-1.5, 21], [0, 22.5], [0, 120]];
     line(q, 9, 0.85, 4); line(q, 22, 0.3, 9);
@@ -405,16 +417,23 @@ function coastH(x, z, b) {
   // pit (rounded rectangle, dug with 1:1.4 slopes)
   const dx = (x - PIT.cx) / PIT.a, dz = z / PIT.b;
   const d = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dz), 4), 0.25);
-  if (d < 1.0) { const k = sstep(1.0, 0.74, d); h = lerp(h, PIT.bottom + (TX.vnoise(x * 0.3, z * 0.3, 1e6, 5) - 0.5) * 0.35, k); }
+  // earth barrier between pit and sea (compacted berm)
+  { const bz = 1 - sstep(70, 95, Math.abs(z)); h += 3.4 * Math.exp(-Math.pow((x + 22) / 6.5, 2)) * bz * (0.92 + 0.16 * TX.vnoise(x * 0.25, z * 0.25, 1e6, 4)); }
+  if (d < 1.0) {
+    const rough = (TX.vnoise(x * 0.45, z * 0.45, 1e6, 6) - 0.5) * 0.9 + (TX.vnoise(x * 1.3, z * 1.3, 1e6, 8) - 0.5) * 0.35;
+    const benchY = -3.2 + rough * 0.4;
+    h = lerp(h, benchY, sstep(1.0, 0.915, d + rough * 0.006));                // upper cut wall
+    h = lerp(h, PIT.bottom + (TX.vnoise(x * 0.3, z * 0.3, 1e6, 5) - 0.5) * 0.45, sstep(0.875, 0.8, d + rough * 0.006)); // lower wall
+  }
   // spoil heaps
   for (const [hx, hz, r, hh] of [[-82, 47, 17, 5.5], [-120, 40, 13, 4], [-60, -46, 15, 4.5], [-135, -30, 11, 3.5]]) {
     const q = Math.hypot(x - hx, z - hz) / r; if (q < 1) h += hh * Math.pow(Math.cos(q * Math.PI / 2), 1.6) * (0.85 + 0.3 * TX.vnoise(x * 0.4, z * 0.4, 1e6, 9));
   }
   // breach channel: from sea (x≈+6) through the barrier into the pit
   if (b > 0) {
-    const w = 3.5 + 5 * b, prof = Math.exp(-Math.pow(z / w, 2));
+    const w = 4.0 + 6 * b, prof = Math.exp(-Math.pow(z / w, 4));
     const along = sstep(8, -2, x) * (1 - sstep(-40, -30, x)) ;
-    const floor = lerp(0.2, -2.2, sstep(-10, -34, x));
+    const floor = lerp(0.0, -3.0, sstep(-12, -34, x));
     const reach = sstep(-36 + 46 * (1 - b), -36 + 46 * (1 - b) + 6, -x * -1 + 0) ; // unused smoothing
     const target = Math.min(h, floor);
     h = lerp(h, target, prof * along * clamp(b * 1.6) * (x > 6 - 50 * b ? 1 : 0));
@@ -451,7 +470,16 @@ function coastColor(x, z, h) {
   const n = TX.vnoise(x * 0.15, z * 0.15, 1e6, 2);
   let c = [0.93 + n * 0.08, 0.86 + n * 0.07, 0.74 + n * 0.05];
   const soil = [0.78, 0.62, 0.47]; const dampSoil = [0.52, 0.42, 0.32];
-  const sk = Math.max(pitK, 0); c = c.map((v, i) => lerp(v, lerp(soil[i], dampSoil[i], sstep(-6.5, -8.8, h)), sk));
+  const sk = Math.max(pitK, 0);
+  { // exposed strata on the pit walls
+    const yy = h + (TX.vnoise(x * 0.05, z * 0.05, 1e6, 3) - 0.5) * 1.2;
+    let st = yy > 1.2 ? [0.42, 0.31, 0.21] : yy > -1.4 ? [0.74, 0.58, 0.40] : yy > -3.6 ? [0.56, 0.44, 0.33] : yy > -6.4 ? [0.66, 0.55, 0.42] : [0.47, 0.39, 0.31];
+    const band = 0.92 + 0.12 * Math.sin(yy * 5.3 + n * 3);
+    st = st.map(v => v * band);
+    const wetB = sstep(-6.8, -8.9, h); st = st.map((v, i) => lerp(v, dampSoil[i] * 0.9, wetB));
+    c = c.map((v, i) => lerp(v, st[i], sk));
+  }
+  { const bk = Math.exp(-Math.pow((x + 22) / 7, 2)) * (1 - sstep(70, 95, Math.abs(z))) * (1 - sk); c = c.map((v, i) => lerp(v, [0.70, 0.57, 0.42][i] * (0.9 + n * 0.2), bk * 0.85)); }
   if (h < 1.1 && x > -20) { const w = sstep(1.1, 0.3, h); c = c.map(v => v * (1 - 0.38 * w)); }
   // heaps: slightly redder fresh soil
   return c;
@@ -460,7 +488,7 @@ function updateCoast(b, full) {
   const p = coastGeo.attributes.position, c = coastGeo.attributes.color;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i);
-    if (!full && !(x > -45 && x < 12 && Math.abs(z) < 22)) continue;
+    if (!full && !(x > -45 && x < 12 && Math.abs(z) < 26)) continue;
     const h = coastH(x, z, b); p.setY(i, h);
     const cc = coastColor(x, z, h); c.setXYZ(i, cc[0], cc[1], cc[2]);
   }
@@ -497,18 +525,19 @@ function buildBreachFX() {
   });
   flowMesh = new THREE.Mesh(g, mat); flowMesh.frustumCulled = false; flowMesh.renderOrder = 2; G.coast.add(flowMesh);
   // spray particles
-  const N = 1400, sp = new Float32Array(N * 3), seed = new Float32Array(N * 4);
+  const N = 3000, sp = new Float32Array(N * 3), seed = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) { seed[i * 4] = hash(i * 1.3); seed[i * 4 + 1] = hash(i * 2.7); seed[i * 4 + 2] = hash(i * 4.1); seed[i * 4 + 3] = hash(i * 5.9); }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); pg.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
   const pmat = new THREE.ShaderMaterial({
     uniforms: { tex: { value: T.sprite }, time: { value: 0 }, amt: { value: 0 }, src: { value: V(-30, 0, 0) }, scale: { value: 900 } },
-    vertexShader: `attribute vec4 seed; uniform float time,amt,scale; uniform vec3 src; varying float vA;
+    vertexShader: `attribute vec4 seed; uniform float time,amt,scale; uniform vec3 src; varying float vA; float b_w(float v){ return v; }
       void main(){ float life=fract(seed.x+time*(0.55+seed.y*0.5)); vec3 p=src;
         float ang=seed.z*6.283; float sp=2.0+seed.w*7.0;
-        p += vec3(-abs(cos(ang))*sp*life*1.6 - seed.y*4.0, (6.0+seed.w*5.0)*life - 9.0*life*life, (seed.z-0.5)*12.0 + sin(ang)*sp*life);
+        float along = fract(seed.x*7.13); p.x += 14.0 - along*16.0; p.y += (along<0.5? 2.5 : 0.0);
+        p += vec3(-abs(cos(ang))*sp*life*2.2 - seed.y*4.0, (8.0+seed.w*9.0)*life - 13.0*life*life, (seed.z-0.5)*(8.0+10.0*b_w(seed.y)) + sin(ang)*sp*life*1.3);
         vA = amt*(1.0-life)*smoothstep(0.0,0.08,life);
         vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=scale*(0.35+seed.y*0.9)/-mv.z; }`,
-    fragmentShader: `uniform sampler2D tex; varying float vA; void main(){ float a=texture2D(tex,gl_PointCoord).a*vA; if(a<0.01) discard; gl_FragColor=vec4(vec3(0.93,0.95,0.95)*1.1,a*0.55); }`,
+    fragmentShader: `uniform sampler2D tex; varying float vA; void main(){ float a=texture2D(tex,gl_PointCoord).a*vA; if(a<0.01) discard; gl_FragColor=vec4(vec3(0.90,0.92,0.91)*1.05,a*0.6); }`,
     transparent: true, depthWrite: false
   });
   sprayPts = new THREE.Points(pg, pmat); sprayPts.frustumCulled = false; sprayPts.renderOrder = 3; G.coast.add(sprayPts);
@@ -671,28 +700,30 @@ function buildProps(cg, wg, wa, wb) {
   G.dock.add(warehouse);
   // walking workers (worker_b + procedural walk)
   wb.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  const lanes = [[-58, -3.1, 1, 0.0], [-46, 3.0, -1, 0.35], [-70, 2.9, 1, 0.7], [-38, -2.9, -1, 0.15], [-82, -9.4, 1, 0.5]];
-  for (const [x, z, dir, ph] of lanes) {
+  // [x, z, dir, phase, axis(0 = along x, 1 = along z)] — open floor in front of the bow and along the hull sides
+  const lanes = [[-186, -12, 1, 0.0, 1], [-181, 10, -1, 0.35, 1], [-192, 3, 1, 0.7, 1], [-150, -14.6, 1, 0.15, 0], [-118, 14.6, -1, 0.5, 0], [-176, -4, 1, 0.25, 1]];
+  for (const [x, z, dir, ph, axis] of lanes) {
     const o = SkeletonUtils.clone(wb.scene); const B = {}; o.traverse(b => { if (b.isBone) B[b.name.replace(/mixamorig1|_\d+$/g, '').replace(':', '')] = b; });
     const rest = {}; for (const k in B) rest[k] = B[k].rotation.clone();
-    o.userData = { B, rest, x, z, dir, ph }; G.dock.add(o); workersWalk.push(o);
+    o.userData = { B, rest, x, z, dir, ph, axis }; G.dock.add(o); workersWalk.push(o);
   }
   // standing workers (worker_a)
   wa.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-  const stands = [[-30, -12.5, 2.2], [-31.5, -11.6, -2.4], [-52, 13.4, 0.6], [-24, 7.5, -1.2]];
+  const stands = [[-194, -7, 1.2], [-192.6, -5.8, -2.0], [-184, 14.5, 0.4], [-170, -15.2, 2.6], [-132, 15.4, -1.0]];
   for (const [x, z, ry] of stands) { const o = wa.scene.clone(); o.scale.setScalar(0.95); o.position.set(x, FLOOR + 0.95 * 0.95, z); o.rotation.y = ry; G.dock.add(o); workersStand.push(o); }
 }
 function animateWorkers(t) {
   for (const o of workersWalk) {
-    const { B, rest, x, z, dir, ph } = o.userData; const speed = 1.25, cyc = 1.05;
-    const px = x + dir * speed * t; o.position.set(px, FLOOR, z); o.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const { B, rest, x, z, dir, ph, axis } = o.userData; const speed = 1.25, cyc = 1.05;
+    if (axis) { o.position.set(x, FLOOR, z + dir * speed * t); o.rotation.y = dir > 0 ? 0 : Math.PI; }
+    else { o.position.set(x + dir * speed * t, FLOOR, z); o.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
     const a = (t / cyc + ph) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
     for (const k in rest) B[k].rotation.copy(rest[k]);
     B.LeftArm.rotation.x += 1.25; B.RightArm.rotation.x += 1.25; B.LeftForeArm.rotation.z += 0.3; B.RightForeArm.rotation.z -= 0.3;
     B.LeftUpLeg.rotation.x += 0.42 * s; B.RightUpLeg.rotation.x -= 0.42 * s;
     B.LeftLeg.rotation.x += -0.75 * Math.max(0, -c); B.RightLeg.rotation.x += -0.75 * Math.max(0, c);
     B.LeftArm.rotation.z += -0.32 * s; B.RightArm.rotation.z += -0.32 * s;
-    B.Hips.position.y = rest.hipsY ?? B.Hips.position.y; o.position.y = FLOOR + Math.abs(Math.sin(a)) * 0.03;
+    o.position.y = FLOOR + Math.abs(Math.sin(a)) * 0.03;
   }
 }
 
@@ -724,19 +755,19 @@ function buildBlocksAndShores() {
   G.blocks = new THREE.Group(); G.blocks.add(blocksC, blocksW); G.dock.add(G.blocks);
   BLOCKN = n;
   // shores: from altar faces to hull, inclined
-  const sg = new THREE.BoxGeometry(0.34, 0.34, 1); sg.translate(0, 0, 0.5); boxUV(sg, 1.2);
+  const sg = new THREE.BoxGeometry(0.6, 0.6, 1); sg.translate(0, 0, 0.5); boxUV(sg, 1.2);
   G.shores = new THREE.Group(); G.dock.add(G.shores);
   let k = 0;
-  for (let x = -150; x <= -44; x += 8.5) for (const side of [-1, 1]) for (const tier of [0, 1]) {
-    const o = tier ? V(x, -1.8, side * 20.8) : V(x, -5.8, side * 19.3);
-    const dir = tier ? V(0, -0.42, -side).normalize() : V(0, -0.12, -side).normalize();
+  for (let x = -152; x <= -40; x += 5.6) for (const side of [-1, 1]) for (const tier of [0, 1, 2]) {
+    const o = tier === 1 ? V(x, -1.8, side * 20.75) : tier === 0 ? V(x, -5.8, side * 19.25) : V(x + 2.8, -9.6, side * 17.75);
+    const dir = tier === 1 ? V(0, -0.42, -side).normalize() : tier === 0 ? V(0, -0.12, -side).normalize() : V(0, 0.06, -side).normalize();
     ray.set(o, dir); ray.far = 16; const h = ray.intersectObjects(hullMeshes, false); if (!h.length) continue;
     const L = h[0].distance; if (L < 3) continue;
     const mesh = new THREE.Mesh(sg, M.wood); mesh.position.copy(o); mesh.lookAt(o.clone().add(dir)); mesh.castShadow = true; mesh.receiveShadow = true;
-    mesh.userData = { L, order: (x + 150) / 106 * 0.7 + tier * 0.15 + (side > 0 ? 0.05 : 0) + hash(k) * 0.05 };
+    mesh.userData = { L, order: (x + 152) / 112 * 0.66 + tier * 0.08 + (side > 0 ? 0.04 : 0) + hash(k) * 0.05 };
     mesh.scale.z = L; G.shores.add(mesh); shores.push(mesh); k++;
     // wall pad
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.18), M.wood); pad.position.copy(o).add(V(0, 0, side * 0.08)); G.shores.add(pad); pad.userData.pad = mesh;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.2), M.wood); pad.position.copy(o).add(V(0, 0, side * 0.08)); G.shores.add(pad); pad.userData.pad = mesh;
   }
 }
 let BLOCKN = 0;
@@ -802,7 +833,7 @@ function buildBarnacles() {
   while (k < N && tries < 2600) {
     tries++;
     // cluster centres
-    const cx = (hash(tries * 1.7) - 0.5) * 130, cz = (hash(tries * 2.9) - 0.5) * 24;
+    const cx = -72 + hash(tries * 1.7) * 84, cz = (hash(tries * 2.9) - 0.5) * 24;
     const lp = V(cx, -10, cz).applyMatrix4(ship.matrixWorld); const dir = hash(tries * 5.1) < 0.65 ? V(0, 1, 0) : V(0, 0.25, 0);
     let o, d;
     if (dir.y > 0.5) { o = lp; d = dir; } else { const sd = hash(tries * 7.7) < 0.5 ? -1 : 1; o = V(cx, -3 - hash(tries * 9.1) * 3.5, sd * 20).applyMatrix4(ship.matrixWorld); d = V(0, 0, -sd).transformDirection(ship.matrixWorld); }
@@ -811,12 +842,12 @@ function buildBarnacles() {
     const nrm = h[0].face.normal.clone().transformDirection(h[0].object.matrixWorld);
     const cl = 6 + Math.floor(hash(tries * 3.1) * 22);
     for (let c = 0; c < cl && k < N; c++) {
-      const off = V((hash(k * 1.9) - 0.5), (hash(k * 2.3) - 0.5), (hash(k * 4.7) - 0.5)).multiplyScalar(1.6);
+      const off = V((hash(k * 1.9) - 0.5), (hash(k * 2.3) - 0.5), (hash(k * 4.7) - 0.5)).multiplyScalar(2.4);
       off.addScaledVector(nrm, -off.dot(nrm));
       const pp = hp.clone().add(off).addScaledVector(nrm, -0.02);
-      q.setFromUnitVectors(z, nrm); const r = 0.05 + Math.pow(hash(k * 6.1), 2) * 0.16; s.set(r, r, r * (0.8 + hash(k) * 0.6));
+      q.setFromUnitVectors(z, nrm); const r = 0.09 + Math.pow(hash(k * 6.1), 2) * 0.3; s.set(r, r, r * (0.8 + hash(k) * 0.6));
       m.compose(pp.applyMatrix4(inv), q.premultiply(new THREE.Quaternion().setFromRotationMatrix(inv)), s);
-      barnacles.setMatrixAt(k, m); col.setHSL(0.11, 0.1 + hash(k * 8) * 0.12, 0.62 + hash(k * 9) * 0.25); barnacles.setColorAt(k, col); k++;
+      barnacles.setMatrixAt(k, m); col.setHSL(0.1 + hash(k * 7) * 0.04, 0.08 + hash(k * 8) * 0.16, 0.45 + hash(k * 9) * 0.35); barnacles.setColorAt(k, col); k++;
     }
   }
   barnacles.count = k; barnacles.castShadow = false; barnacles.receiveShadow = true; ship.add(barnacles);
@@ -851,11 +882,12 @@ function buildSection() {
         float inside = abs(z) > 22.5 ? 1.0 : step(y, slabBot - 1.0);
         float L = level + sin(z*0.6 + time*1.6)*0.12 + sin(z*1.7 - time*2.3)*0.05;
         if (y > L || inside < 0.5) discard;
-        float top = smoothstep(L-0.35, L, y);
-        float stripes = 0.5+0.5*sin((y*1.2 - z*0.15) + time*0.8);
-        vec3 c = mix(vec3(0.01,0.16,0.55), vec3(0.3,0.65,1.0), top);
-        float a = (0.42 + 0.05*stripes + top*0.5) * op;
-        gl_FragColor = vec4(c*(1.0+top*0.6), a);
+        float top = smoothstep(L-0.25, L, y);
+        float ripple = 0.5+0.5*sin(y*2.1 - z*0.3 + time*1.2 + sin(z*0.7+time)*1.5);
+        float sp = step(0.985, h(floor(z*3.0)*17.0 + floor(y*3.0 - time*2.0)));
+        vec3 c = mix(vec3(0.10,0.42,0.85), vec3(0.55,0.85,1.0), top);
+        float a = (0.26 + 0.06*ripple + top*0.45 + sp*0.35) * op;
+        gl_FragColor = vec4(c*(1.0+top*0.5), a);
       }`, transparent: true, depthWrite: false
   });
   const gw = new THREE.Mesh(new THREE.PlaneGeometry(240, 90), gwMat); gw.rotation.y = Math.PI / 2; gw.position.set(XC + 0.05, -35, 0); gw.renderOrder = 5; SG.add(gw);
@@ -868,18 +900,62 @@ function buildSection() {
     uniforms: { tex: { value: T.crack }, prog: { value: 0 }, wet: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform sampler2D tex; uniform float prog,wet; varying vec2 vUv;
-      void main(){ vec4 c=texture2D(tex,vUv); float on=c.r*step(c.g, prog*1.02); float halo=0.0;
-        if(on<0.05) discard; gl_FragColor=vec4(mix(vec3(0.03,0.03,0.03),vec3(0.05,0.12,0.16),wet), on*0.95); }`,
+      void main(){ vec4 c=texture2D(tex,vUv); float on=c.r*step(c.g, prog*1.02); float halo=c.b*clamp(prog*1.6-0.25,0.,1.)*wet;
+        if(on<0.05 && halo<0.03) discard;
+        vec3 col = on>0.05 ? vec3(0.02,0.025,0.03) : vec3(0.10,0.16,0.19);
+        gl_FragColor=vec4(col, max(on*0.97, halo*0.55)); }`,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
   });
-  const cf = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), crackMat); cf.rotation.x = -Math.PI / 2; cf.position.set(XC - 18, FLOOR + 0.02, 0); cf.renderOrder = 3; SG.add(cf);
-  const cf2 = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), crackMat); cf2.rotation.x = -Math.PI / 2; cf2.rotation.z = 1.3; cf2.position.set(XC - 52, FLOOR + 0.02, 2); cf2.renderOrder = 3; SG.add(cf2);
+  const CS = 40, CX = XC - 20;
+  const cf = new THREE.Mesh(new THREE.PlaneGeometry(CS, CS), crackMat); cf.rotation.x = -Math.PI / 2; cf.position.set(CX, FLOOR + 0.02, 0); cf.renderOrder = 3; SG.add(cf);
+  const cf2 = new THREE.Mesh(new THREE.PlaneGeometry(CS, CS), crackMat); cf2.rotation.x = -Math.PI / 2; cf2.rotation.z = 1.3; cf2.position.set(XC - 56, FLOOR + 0.02, 2); cf2.renderOrder = 3; SG.add(cf2);
+  { // water seeping / spurting out of the cracks
+    const segs = T.crack.userData.segs.filter(sg => sg[3] > 6 && Math.abs((sg[1] - 0.5) * CS) < 15).filter((sg, i) => i % 3 === 0).slice(0, 90);
+    const NP = segs.length * 14, pp = new Float32Array(NP * 3), sd = new Float32Array(NP * 4);
+    segs.forEach((sg, i) => { for (let j = 0; j < 14; j++) { const k = i * 14 + j; pp[k * 3] = CX + (sg[0] - 0.5) * CS; pp[k * 3 + 1] = FLOOR + 0.05; pp[k * 3 + 2] = (sg[1] - 0.5) * CS; sd[k * 4] = sg[2]; sd[k * 4 + 1] = hash(k * 1.7); sd[k * 4 + 2] = hash(k * 2.9); sd[k * 4 + 3] = hash(k * 4.3); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pp, 3)); g.setAttribute('sd', new THREE.BufferAttribute(sd, 4));
+    G.crackWater = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: { tex: { value: T.sprite }, time: { value: 0 }, prog: { value: 0 }, scale: { value: 500 } },
+      vertexShader: `attribute vec4 sd; uniform float time,prog,scale; varying float vA;
+        void main(){ float on = step(sd.x, prog*1.02 - 0.08); float life = fract(sd.y + time*(0.9+sd.z*0.6));
+          float hgt = 0.5 + sd.w*1.1; vec3 p = position + vec3((sd.z-0.5)*0.9*life, (2.6*life - 2.6*life*life)*hgt*2.0, (sd.w-0.5)*0.9*life);
+          vA = on * smoothstep(0.0,0.1,life) * smoothstep(1.0,0.7,life);
+          vec4 mv = modelViewMatrix*vec4(p,1.); gl_Position = projectionMatrix*mv; gl_PointSize = scale*(0.12+sd.z*0.14)/-mv.z; }`,
+      fragmentShader: `uniform sampler2D tex; varying float vA; void main(){ float a=texture2D(tex,gl_PointCoord).a*vA; if(a<0.02) discard; gl_FragColor=vec4(0.62,0.82,0.95,a*0.85); }`,
+      transparent: true, depthWrite: false }));
+    G.crackWater.frustumCulled = false; G.crackWater.renderOrder = 7; SG.add(G.crackWater);
+  }
   // vertical cracks on the slab cut face
   crackCap = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), crackMat); crackCap.rotation.y = Math.PI / 2; crackCap.position.set(XC + 0.06, FLOOR - 1.2, 0); crackCap.scale.set(1, 0.07, 1); crackCap.renderOrder = 6; SG.add(crackCap);
   // drainage pipes under slab (along x) + collector
   const pm = patch(new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.55, metalness: 0.2 }), { cap: CAP.pipe });
   pipes = new THREE.Group(); SG.add(pipes);
-  for (const z of [-16, -8, 0, 8, 16]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 180, 24, 1, false), pm); c.rotation.z = Math.PI / 2; c.position.set(-100, 0, z); pipes.add(c); }
+  for (const z of [-14, -7, 0, 7, 14]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 180, 20, 1, false), pm); c.rotation.z = Math.PI / 2; c.position.set(-100, 0, z); c.userData.lat = true; pipes.add(c); }
+  const hm = patch(new THREE.MeshStandardMaterial({ color: 0x9aa3aa, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide }), { clip: true });
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 61, 28, 1, true), hm); col.rotation.x = Math.PI / 2; col.position.set(XC, 0, 0); pipes.add(col);
+  for (const sd of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1, 28, 1, true), hm); r.position.set(XC, 0, sd * 30.2); r.userData.riser = true; pipes.add(r); }
+  const flowM = (axis) => new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, op: { value: 0 }, axis: { value: axis } },
+    vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float time,op,axis; varying vec3 vW;
+      void main(){ float s = axis<0.5 ? abs(vW.z) : vW.y; float a = fract(s*0.32 - time*1.7);
+        float streak = smoothstep(0.0,0.12,a)*smoothstep(0.55,0.2,a);
+        vec3 c = mix(vec3(0.10,0.45,0.85), vec3(0.75,0.92,1.0), streak*0.8);
+        gl_FragColor = vec4(c, op*0.92); }`, transparent: true, depthWrite: false });
+  G.flowC = new THREE.Mesh(new THREE.PlaneGeometry(60.4, 1.1), flowM(0)); G.flowC.rotation.y = Math.PI / 2; G.flowC.position.set(XC - 0.3, 0, 0); G.flowC.renderOrder = 6; pipes.add(G.flowC);
+  G.flowR = [-1, 1].map(sd => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1), flowM(1)); m.rotation.y = Math.PI / 2; m.position.set(XC - 0.3, 0, sd * 30.2); m.renderOrder = 6; pipes.add(m); return m; });
+  // weight arrows (slab pushing down)
+  const wm2 = new THREE.MeshStandardMaterial({ color: 0xd9d9d9, emissive: 0x555555, emissiveIntensity: 0.6, roughness: 0.5 });
+  G.weight = [-11, 0, 11].map(z => { const a = makeArrow(wm2); a.rotation.set(0, Math.PI / 2, Math.PI); a.position.set(XC + 0.4, 0, z); a.renderOrder = 6; SG.add(a); return a; });
+  // fresh thick slab poured on top of the old floor, plus pump boom & hose
+  M.fresh = patch(stdMat(rep(T.concrete2, 1 / 2), { color: 0x9a9893, roughness: 0.55 }), { cap: CAP.fresh });
+  G.pour = new THREE.Mesh(boxUV(new THREE.BoxGeometry(197, 1, 2 * DW - 0.12), 4), M.fresh); G.pour.position.set(-101.5, FLOOR, 0); G.pour.receiveShadow = true; G.dock.add(G.pour);
+  const boomM = patch(new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.55, metalness: 0.3 }), { clip: true });
+  const hoseM = patch(new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.8 }), { clip: true });
+  G.boom = new THREE.Group(); G.dock.add(G.boom);
+  { const mast = new THREE.Mesh(new THREE.BoxGeometry(1.2, 13, 1.2), boomM); mast.position.set(-26, COPE + 6.5, -31); G.boom.add(mast);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 36), boomM); arm.position.set(-26, COPE + 13, -13); G.boom.add(arm);
+    G.hose = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1, 14), hoseM); G.boom.add(G.hose);
+    G.stream = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 1, 14), patch(new THREE.MeshStandardMaterial({ color: 0x8a8781, roughness: 0.35 }), { clip: true })); G.boom.add(G.stream); }
   // water droplets flowing into pipes (on the face)
   const N = 700, p = new Float32Array(N * 3), sd = new Float32Array(N * 2);
   for (let i = 0; i < N; i++) { sd[i * 2] = hash(i * 1.1); sd[i * 2 + 1] = hash(i * 2.9); }
@@ -887,9 +963,8 @@ function buildSection() {
   dropPts = new THREE.Points(dg, new THREE.ShaderMaterial({
     uniforms: { tex: { value: T.sprite }, time: { value: 0 }, op: { value: 0 }, pipeY: { value: -16 }, scale: { value: 600 } },
     vertexShader: `attribute vec2 sd; uniform float time,pipeY,scale; varying float vA;
-      void main(){ float z0=(sd.x-0.5)*110.0; float pz = clamp(floor((z0+20.0)/8.0+0.5)*8.0-20.0+4.0, -16.0, 16.0);
-        if(abs(z0)>20.0) pz = sign(z0)*16.0;
-        float life=fract(sd.y+time*0.35); vec3 a=vec3(${(XC + 0.3).toFixed(2)}, -22.0-sd.y*18.0, z0); vec3 b=vec3(${(XC + 0.3).toFixed(2)}, pipeY, pz);
+      void main(){ float z0=(sd.x-0.5)*110.0; float pz = clamp(z0, -29.0, 29.0);
+        float life=fract(sd.y+time*0.35); vec3 a=vec3(${(XC + 0.3).toFixed(2)}, pipeY-2.0-sd.y*14.0, z0); vec3 b=vec3(${(XC + 0.3).toFixed(2)}, pipeY, pz);
         if(abs(z0)>22.0) a.y = -6.0 - sd.y*30.0;
         vec3 p=mix(a,b,life*life*(3.0-2.0*life)); vA=smoothstep(0.,0.1,life)*smoothstep(1.,0.85,life);
         vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=scale/-mv.z; }`,
@@ -926,16 +1001,18 @@ function setVis(o) {
   for (const k of ['coast', 'dock', 'under', 'section', 'zsec']) G[k].visible = !!o[k];
   sea.visible = o.sea !== false; dockWater.visible = !!o.dockWater; gateGroup.visible = !!o.gate;
   G.blocks.visible = !!o.blocks; G.shores.visible = !!o.shores; ship.visible = o.ship !== false;
-  barnacles && (barnacles.visible = !!o.barn); shipWake.visible = false; quayBoll.forEach(b => b.visible = !o.zsec);
+  barnacles && (barnacles.visible = !!o.barn); shipWake.visible = !!o.wake; quayBoll.forEach(b => b.visible = !o.zsec);
   crane.visible = warehouse.visible = o.props !== false;
   for (const w of workersWalk) w.visible = !!o.workers; for (const w of workersStand) w.visible = !!o.workers;
-  pipes.visible = !!o.pipes;
+  pipes.visible = !!o.pipes; G.pour.visible = !!o.pour; G.boom.visible = !!o.boom; G.crackWater.visible = !!o.crackWater;
+  G.weight.forEach(a => a.visible = false);
 }
 function baseState(t) {
   scene.fog = null; scene.background = SKY.bg; scene.environmentIntensity = 1.15; sun.intensity = 3.1; uwHemi.intensity = 0;
   U.uCaustic.value = 0; U.uFoul.value = 0; U.uWetTop.value = -100; U.uWaterY.value = -100; U.uFresh.value = 0; U.uCapLight.value = 1.0;
   setClip(null); useFoam(sea, FOAM.dock); useFoam(dockWater, FOAM.dock);
-  for (const w of [sea, dockWater, pitWater]) { const u = w.material.uniforms; u.time.value = t * 0.9; u.churn.value = 0; u.foamAmount.value = 1; u.alpha.value = 1; w.userData.noMirror = false; } sea.material.uniforms.distortionScale.value = 2.2;
+  for (const w of [sea, dockWater, pitWater]) { const u = w.material.uniforms; u.time.value = t * 0.9; u.churn.value = 0; u.foamAmount.value = 1; u.alpha.value = 1; w.userData.noMirror = false; u.mirrorMix.value = 1; } sea.material.uniforms.distortionScale.value = 2.2;
+  dockWater.material.uniforms.mirrorMix.value = 0.45; dockWater.material.uniforms.skyRefl.value.set(0x8fa9b4);
   dockWater.material.transparent = false; dockWater.material.depthWrite = true;
   sea.position.y = 0; gateGroup.position.set(0, 0, 0); gateGroup.rotation.set(0, 0, 0); setGateWater(0);
   setSlab(1.2); setShores(1);
@@ -955,59 +1032,62 @@ const camKeys = (keys, k) => { // keys: [[k, p, t, fov]] with smooth interpolati
   return { p: A[1].clone().lerp(B[1], u), t: A[2].clone().lerp(B[2], u), fov: lerp(A[3] ?? 42, B[3] ?? 42, u) };
 };
 const SEA_SHIP = { x: 175, z: 30 };
+const TILT = 0.3, GFLOAT = 8.5;
+const shipEntryX = (t) => lerp(5, -95, Math.sin(clamp((t - S[5]) / 5.7) * Math.PI / 2));
 const SHOTS = [
   { // 1 — حفرة ترابية فاضية جنب البحر
     a: 0, b: S[1], vis: { coast: 1, ship: false, props: false },
     upd(t, k) { breach(0, t); pitLevel(-30, 0); shadowAt(V(-50, 0, 0), 120);
-      return camKeys([[0, V(-178, 64, 22), V(-52, -6, 0), 44], [1, V(-158, 52, 16), V(-48, -6, 0), 44]], k); }
+      return camKeys([[0, V(-156, 21, 40), V(-70, -6, 2), 46], [1, V(-146, 17, 35), V(-66, -6, 2), 46]], k); }
   },
   { // 2 — البحر يكسر الحاجز ويملي الحفرة
     a: S[1], b: S[2], vis: { coast: 1, ship: false, props: false },
     upd(t, k) { const lt = t - this.a; const b = ease(lt / 1.1); breach(b, t);
       const lvl = lerp(PIT.bottom - 0.6, -0.15, ease((lt - 0.35) / 1.75)); pitLevel(lvl, clamp(1.2 - lt * 0.15), t);
       shadowAt(V(-40, 0, 0), 90);
-      return camKeys([[0, V(-92, 30, 40), V(-30, -3, 0), 46], [1, V(-84, 24, 34), V(-28, -3, 0), 46]], k); }
+      return camKeys([[0, V(-74, 15, 46), V(-34, -3, 0), 46], [1, V(-70, 13, 42), V(-33, -3, 0), 46]], k); }
   },
   { // 3 — السفينة تظهر في البحر
     a: S[2], b: S[3], vis: { coast: 1, wake: 1 },
     upd(t, k) { breach(1, t); pitLevel(-0.12, clamp(0.9 - (t - this.a) * 0.25), t);
-      const sz = SEA_SHIP.z + 70 - (t - this.a) * 6.5; const bb = bob(t); setShip(SEA_SHIP.x, -DRAFT + bb.y, sz, Math.PI / 2, bb.r, bb.p);
-      shipWake.position.set(SEA_SHIP.x, 0.07, sz + 105); shipWake.rotation.y = 0; shipWake.material.uniforms.time.value = t;
-      shadowAt(V(80, 0, 20), 180);
-      return camKeys([[0, V(-70, 30, 32), V(-25, -2, 0), 46], [0.35, V(-58, 30, 36), V(30, 0, 18), 44], [1, V(-30, 26, 40), V(SEA_SHIP.x, 4, sz - 10), 40]], k); }
+      const lt = t - this.a, sz = SEA_SHIP.z + 60 - lt * 7.0; const bb = bob(t); setShip(SEA_SHIP.x, -DRAFT + bb.y, sz, Math.PI / 2, bb.r, bb.p);
+      shipWake.position.set(SEA_SHIP.x, 0.07, sz + 58); shipWake.rotation.y = 0; shipWake.material.uniforms.time.value = t;
+      shadowAt(V(SEA_SHIP.x, 0, sz + 10), 120);
+      const c = V(SEA_SHIP.x, 0, sz);
+      return camKeys([[0, c.clone().add(V(34, 62, -170)), c.clone().add(V(0, 2, 28)), 44], [1, c.clone().add(V(22, 52, -158)), c.clone().add(V(0, 3, 24)), 44]], k); }
   },
   { // 4-5 — تحت الماء: قاع السفينة بالقواقع والصدأ، والموج يتحرك
     a: S[3], b: S[5], vis: { under: 1, sea: false, barn: 1 },
     upd(t, k) { underState(t); const bb = bob(t, 1.4); setShip(SEA_SHIP.x, -DRAFT + bb.y, SEA_SHIP.z, Math.PI / 2, bb.r, bb.p);
       shadowAt(V(SEA_SHIP.x, -8, SEA_SHIP.z), 90);
-      return camKeys([[0, V(SEA_SHIP.x + 22, -12.5, SEA_SHIP.z + 30), V(SEA_SHIP.x + 4, -5.5, SEA_SHIP.z + 8), 52],
-        [0.62, V(SEA_SHIP.x + 19, -12.6, SEA_SHIP.z + 15), V(SEA_SHIP.x + 2, -5.2, SEA_SHIP.z - 6), 52],
-        [1, V(SEA_SHIP.x + 18, -12.8, SEA_SHIP.z + 8), V(SEA_SHIP.x + 1, -5.0, SEA_SHIP.z - 13), 52]], k); }
+      const zc = SEA_SHIP.z + lerp(52, 8, k);
+      return { p: V(SEA_SHIP.x + 9.5, -12.2 + Math.sin(t * 0.6) * 0.15, zc), t: V(SEA_SHIP.x + 0.5, -6.6, zc - 12), fov: 54 }; }
   },
   { // 6 — حوض خرسانة مليان ماء والسفينة تدخل ببطء
     a: S[5], b: S[6], vis: { dock: 1, dockWater: 1 },
-    upd(t, k) { const lt = t - this.a; dockWaterAt(0); const x = lerp(-52, -89, easeIO(lt / 4.4)); const bb = bob(t, 0.6); setShip(x, -DRAFT + bb.y, 0, Math.PI, bb.r);
-      shadowAt(V(-40, 0, 0), 130);
-      return camKeys([[0, V(42, 56, -78), V(-52, -6, 2), 44], [1, V(26, 50, -72), V(-66, -6, 2), 44]], k); }
+    upd(t, k) { dockWaterAt(0); const x = shipEntryX(t); const bb = bob(t, 0.5); setShip(x, -DRAFT + bb.y, 0, Math.PI, bb.r);
+      shadowAt(V(x + 10, 0, 0), 120);
+      return camKeys([[0, V(112, 50, -30), V(8, -2, 0), 44], [1, V(58, 44, -27), V(-62, -4, 0), 44]], k); }
   },
   { // 7 — البوابة تتسكّر ومستوى الماء ينزل
     a: S[6], b: S[7], vis: { dock: 1, dockWater: 1, gate: 1 },
-    upd(t, k) { const lt = t - this.a; const x = lerp(-89, -95, easeIO(lt / 1.4));
-      gateGroup.position.y = lerp(4.2, 0, easeIO((lt - 0.2) / 1.5));
-      const lvl = lerp(0, -2.6, ease((lt - 1.4) / 1.7)); dockWaterAt(lvl); U.uWetTop.value = 0.05;
+    upd(t, k) { const lt = t - this.a; const x = shipEntryX(t);
+      const gb = bob(t, 1.2); gateGroup.position.set(lerp(38, 0, easeIO(lt / 1.7)), lerp(4.2, 0, easeIO((lt - 1.65) / 0.9)) + gb.y * (1 - clamp((lt - 1.6) / 0.6)), 0);
+      gateGroup.rotation.set(0, 0, gb.r * 2 * (1 - clamp((lt - 1.6) / 0.6)));
+      const lvl = lerp(0, -2.2, ease((lt - 2.45) / 0.65)); dockWaterAt(lvl); U.uWetTop.value = 0.05;
       const bb = bob(t, 0.4); setShip(x, lvl - DRAFT + bb.y, 0, Math.PI, bb.r);
-      shadowAt(V(-30, 0, 0), 110);
-      return camKeys([[0, V(24, 30, -46), V(-18, -4, 2), 44], [1, V(17, 27, -43), V(-24, -5, 2), 44]], k); }
+      shadowAt(V(-10, 0, 0), 90);
+      return camKeys([[0, V(72, 36, -60), V(-8, -3, 0), 44], [1, V(64, 31, -54), V(-12, -4, 0), 44]], k); }
   },
   { // 8 — السفينة تميل على جنبها
     a: S[7], b: S[8], vis: { dock: 1, dockWater: 1, gate: 1 },
-    upd(t, k) { const lt = t - this.a, du = this.b - this.a; const lvl = lerp(-2.6, -12.4, sstep(0, 1, lt / (du - 0.6)));
+    upd(t, k) { const lt = t - this.a, du = this.b - this.a; const lvl = lerp(-2.2, -12.4, sstep(0, 1, lt / (du - 0.5)));
       dockWaterAt(lvl); U.uWetTop.value = 0.05;
       const touch = FLOOR + 0.02; let keel = lvl - DRAFT, roll = 0;
-      if (keel < touch) { const sink = touch - keel; keel = touch; roll = Math.min(0.2, sink * 0.09); }
+      if (keel < touch) { const sink = touch - keel; keel = touch; roll = TILT * sstep(0, 4.6, sink); }
       const hb = 8.6; setShip(-95, keel + Math.sin(roll) * hb * 0.92, 0, Math.PI, roll);
-      shadowAt(V(-80, -5, 0), 110);
-      return camKeys([[0, V(34, 24, 2), V(-55, -3, 0), 42], [1, V(28, 21, 1.5), V(-58, -4, 0), 42]], k); }
+      shadowAt(V(-50, -2, 0), 90);
+      return camKeys([[0, V(-22, 32, -70), V(-44, 2, 0), 44], [1, V(-28, 30, -66), V(-46, 1, 0), 44]], k); }
   },
   { // 9 — الحوض فاضي وصفوف الكتل في النص
     a: S[8], b: S[9], vis: { dock: 1, gate: 1, blocks: 1, ship: false },
@@ -1020,7 +1100,7 @@ const SHOTS = [
       dockWaterAt(lvl, 0.58); U.uWetTop.value = 0.05;
       const keel = Math.max(SIT_KEEL, lvl - DRAFT); const bb = bob(t, keel > SIT_KEEL + 0.05 ? 0.3 : 0); setShip(-95, keel + bb.y, 0, Math.PI, bb.r);
       shadowAt(V(-60, -8, 0), 70);
-      return camKeys([[0, V(-36, 4, -19.2), V(-62, -10.5, -1), 50], [1, V(-38, 1, -19.4), V(-64, -11.2, -0.5), 50]], k); }
+      const cy = Math.max(lvl + 2.2, -9.2); return { p: V(lerp(-10, -13, k), cy, -16.2), t: V(-82, cy - 4.5 - k * 2, -1), fov: 58 }; }
   },
   { // 11 — دعامات خشب مايلة بين الجدران والسفينة
     a: S[10], b: S[11], vis: { dock: 1, gate: 1, blocks: 1, shores: 1 },
@@ -1042,19 +1122,20 @@ const SHOTS = [
   },
   { // 14 — بوابة صندوقية حديد تطفو
     a: S[13], b: S[14], vis: { dock: 1, gate: 1, ship: false },
-    upd(t, k) { dockWaterAt(-30); const bb = bob(t, 1.6); gateGroup.position.set(38, 4.2 + bb.y * 1.4, 4); gateGroup.rotation.set(bb.p * 4, 0.35, bb.r * 4); sea.material.uniforms.distortionScale.value = 0.45; sea.userData.noMirror = true;
+    upd(t, k) { dockWaterAt(-30); const bb = bob(t, 2.2); gateGroup.position.set(38, 4.2 + bb.y * 1.6, 4); gateGroup.rotation.set(bb.p * 6, 0.35, bb.r * 4.5);
+      const u = sea.material.uniforms; u.mirrorMix.value = 0; u.skyRefl.value.set(0x8ea6b2); u.distortionScale.value = 1.0; useFoam(sea, FOAM.gate);
       shadowAt(V(36, 0, 4), 50);
-      return camKeys([[0, V(84, 15, 52), V(36, 0, 4), 44], [1, V(76, 12, 45), V(36, 0.5, 4), 44]], k); }
+      return camKeys([[0, V(6, 9, -40), V(36, 1.5, 6), 46], [1, V(10, 8, -36), V(37, 1.5, 6), 46]], k); }
   },
   { // 15-16 — مقطع عرضي: الماء يدخلها وتنزل في الفتحة، ثم تتفضى وتطفو
     a: S[14], b: S[16], vis: { dock: 1, gate: 1, zsec: 1, ship: false, props: false },
     upd(t, k) { zSection(); dockWaterAt(-30); pressArrows.forEach(a => a.visible = false);
       const lt = t - this.a, mid = S[15] - this.a; let w, y, jet = 0, dir = 1;
-      if (lt < mid) { w = lerp(0.05, 0.62, ease((lt - 0.2) / (mid - 0.4))); y = lerp(4.2, 0, ease((lt - 0.5) / (mid - 0.7))); jet = sstep(0.0, 0.3, lt) * sstep(mid, mid - 0.4, lt); dir = 1; }
-      else { const l2 = lt - mid; w = lerp(0.62, 0.05, ease((l2) / 1.6)); y = lerp(0, 4.2, ease((l2 - 0.3) / 1.6)); jet = sstep(0, 0.3, l2) * sstep(2.0, 1.6, l2); dir = -1; }
+      if (lt < mid) { w = lerp(0.05, 0.62, ease((lt - 0.2) / (mid - 0.4))); y = lerp(GFLOAT, 0, ease((lt - 0.4) / (mid - 0.5))); jet = sstep(0.0, 0.3, lt) * sstep(mid, mid - 0.4, lt); dir = 1; }
+      else { const l2 = lt - mid; w = lerp(0.62, 0.05, ease((l2) / 1.7)); y = lerp(0, GFLOAT, ease((l2 - 0.2) / 1.7)); jet = sstep(0, 0.3, l2) * sstep(2.0, 1.6, l2); dir = -1; }
       setGateWater(w); gateGroup.position.y = y; const ju = G.jet.material.uniforms; ju.time.value = t; ju.op.value = jet; ju.dir.value = dir; ju.gy.value = y; ju.scale.value = H * 0.28;
       shadowAt(V(-5, -6, 0), 50);
-      return camKeys([[0, V(1, -1, 50), V(-4, -4.5, 0), 42], [1, V(0, -2, 46), V(-4, -5, 0), 42]], k); }
+      return camKeys([[0, V(1, 0, 56), V(-4, -2.5, 0), 44], [1, V(0, -1, 52), V(-4, -3, 0), 44]], k); }
   },
   { // 17 — الكاميرا تنزل تحت أرضية الحوض
     a: S[16], b: S[17], vis: { dock: 1, section: 1, blocks: 1, shores: 1 },
@@ -1062,33 +1143,51 @@ const SHOTS = [
       shadowAt(V(-60, -6, 0), 90);
       return camKeys([[0, V(40, 24, 12), V(-40, -8, 4), 42], [1, V(74, -11, 16), V(-12, -15, 16), 42]], k); }
   },
-  { // 18-21 — المي الجوفية، الضغط، الأسهم تكبر، التشققات
-    a: S[17], b: S[21], vis: { dock: 1, section: 1, blocks: 1, shores: 1 },
-    upd(t, k) { xSection(t); setShip(-95, SIT_KEEL, 0, Math.PI); dockWaterAt(-30);
-      const l18 = t - S[17]; groundwater(lerp(-58, -4, ease(l18 / 2.2)), clamp(l18 / 0.5));
-      const a19 = clamp((t - S[18]) / 0.6), g20 = ease((t - S[19]) / 2.4); arrows(a19, lerp(1, 1.9, g20), t);
-      cracks(ease((t - S[20] + 0.1) / 1.7));
-      shadowAt(V(-40, -8, 0), 90);
-      return camKeys([[0, V(74, -11, 16), V(-12, -15, 16), 42], [0.8, V(64, -8, 15), V(-12, -15.5, 14), 42], [1, V(30, 9, 9), V(-26, -14, 3), 44]], k); }
+  { // 18 — المي الجوفية ترتفع حول الحفرة
+    a: S[17], b: S[18], vis: { dock: 1, section: 1, blocks: 1, shores: 1 },
+    upd(t, k) { under(t); groundwater(lerp(-58, -4, ease((t - this.a) / 2.4)), clamp((t - this.a) / 0.5)); arrows(0, 0); cracks(0);
+      return camKeys([[0, V(82, -6, 8), V(-12, -17, 2), 46], [1, V(75, -7.5, 6), V(-12, -17.5, 2), 46]], k); }
   },
-  { // 22-23 — أرضية سميكة تنصب، وأنابيب تصرّف المي الجوفية
-    a: S[21], b: S[23], vis: { dock: 1, section: 1, blocks: 1, shores: 1, pipes: 1 },
-    upd(t, k) { xSection(t); setShip(-95, SIT_KEEL, 0, Math.PI); dockWaterAt(-30);
-      const l = t - this.a; const th = lerp(1.2, 4.6, ease((l - 0.3) / 2.6)); setSlab(th); U.uFresh.value = sstep(0.2, 0.8, l) * (1 - sstep(4.4, 5.0, l)) * 0.85;
-      cracks(1 - ease((l - 0.2) / 1.2));
-      const l23 = t - S[22];
-      const lv = l23 < 0 ? -4 : lerp(-4, -23, ease((l23 - 0.5) / 2.4)); groundwater(lv, 1, FLOOR - th);
-      arrows(clamp(1 - l23 / 1.0) * (l23 < 0 ? 1 : 1), 1.4, t, FLOOR - th);
-      pipes.visible = l23 > -0.1; pipes.children.forEach(c => { c.position.y = FLOOR - th - 0.9; const s = ease((l23 + 0.05) / 0.5); c.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); });
-      const du = dropPts.material.uniforms; du.op.value = clamp((l23 - 0.3) / 0.5); du.time.value = t; du.pipeY.value = FLOOR - th - 0.9; du.scale.value = H * 0.3;
-      shadowAt(V(-40, -8, 0), 90);
-      return camKeys([[0, V(58, -4, 14), V(-12, -15, 12), 42], [0.45, V(52, -9, 13), V(-12, -17, 11), 42], [1, V(46, -12, 12), V(-12, -18.5, 10), 42]], k); }
+  { // 19 — تضغط من تحت
+    a: S[18], b: S[19], vis: { dock: 1, section: 1, blocks: 1, shores: 1 },
+    upd(t, k) { under(t); groundwater(-4, 1); arrows(clamp((t - this.a) / 0.6), 1, t); cracks(0);
+      return camKeys([[0, V(46, -19, -36), V(-12, -16.5, -3), 42], [1, V(41, -18, -31), V(-12, -16.5, -3), 42]], k); }
   },
-  { // 24 — لقطة واسعة: السفينة على الكتل، الرافعة والمبنى، والعمّال
+  { // 20 — الضغط يزيد
+    a: S[19], b: S[20], vis: { dock: 1, section: 1, blocks: 1, shores: 1 },
+    upd(t, k) { under(t); groundwater(-4, 1); arrows(1, lerp(1, 2.0, ease((t - this.a) / 2.6)), t); cracks(0);
+      return camKeys([[0, V(48, -11, 40), V(-12, -17.5, 5), 42], [1, V(42, -13, 34), V(-12, -18, 5), 42]], k); }
+  },
+  { // 21 — الأرضية تتشقق والماء يطلع
+    a: S[20], b: S[21], vis: { dock: 1, section: 1, blocks: 1, shores: 1, crackWater: 1 },
+    upd(t, k) { under(t); groundwater(-4, 1); arrows(1, 2.0, t); const p = ease((t - this.a + 0.05) / 1.5); cracks(p);
+      const cu = G.crackWater.material.uniforms; cu.prog.value = p; cu.time.value = t; cu.scale.value = H * 0.9;
+      return camKeys([[0, V(3, 6.5, -10), V(-30, -13, 1.5), 50], [1, V(1, 5, -9), V(-31, -13, 1.5), 50]], k); }
+  },
+  { // 22 — أرضية خرسانة سميكة تنصب فوق الأرضية
+    a: S[21], b: S[22], vis: { dock: 1, section: 1, ship: false, pour: 1, boom: 1 },
+    upd(t, k) { under(t); const l = t - this.a; const ph = lerp(0.02, POUR, ease((l - 0.3) / 3.4)); setPour(ph, t, l < 4.0);
+      cracks(1 - ease((l - 0.2) / 0.6)); groundwater(-4, 1, FLOOR - 1.2);
+      arrows(1, lerp(2.0, 0.9, ease((l - 1.0) / 3.0)), t);
+      const wo = ease((l - 1.2) / 0.8); G.weight.forEach((a, i) => { a.visible = wo > 0.01; const L = 3.2 * wo; setArrow(a, Math.max(0.01, L), 1.6); a.position.y = FLOOR + ph + 0.4 + L; });
+      return camKeys([[0, V(64, 4, 24), V(-12, -11.5, 2), 46], [1, V(56, 1, 20), V(-12, -12, 2), 46]], k); }
+  },
+  { // 23 — أنابيب تصرّف المي الجوفية لبرا
+    a: S[22], b: S[23], vis: { dock: 1, section: 1, ship: false, pour: 1, pipes: 1 },
+    upd(t, k) { under(t); const l = t - this.a; setPour(POUR, t, false); const py = FLOOR - 1.2 - 0.95;
+      const lv = lerp(-4, -22, ease((l - 0.6) / 2.6)); groundwater(lv, 1, FLOOR - 1.2); arrows(clamp(1 - l / 0.8), 0.9, t);
+      pipes.children.forEach(c => { if (c.userData.riser) { const h = COPE + 0.6 - py; c.scale.y = h; c.position.y = py + h / 2; } else if (c !== G.flowC && !G.flowR.includes(c)) c.position.y = py; });
+      const fo = clamp((l - 0.4) / 0.5); G.flowC.position.y = py - 0.15; G.flowC.material.uniforms.op.value = fo; G.flowC.material.uniforms.time.value = t;
+      G.flowR.forEach(m => { const h = COPE + 0.6 - py; m.scale.y = h; m.position.y = py + h / 2; m.material.uniforms.op.value = fo; m.material.uniforms.time.value = t; });
+      const du = dropPts.material.uniforms; du.op.value = clamp((l - 0.3) / 0.5) * (1 - clamp((l - 3.2) / 0.4)); du.time.value = t; du.pipeY.value = py; du.scale.value = H * 0.3;
+      return camKeys([[0, V(60, -6, 17), V(-12, -12.5, 15), 46], [1, V(53, -8, 15.5), V(-12, -13, 15), 46]], k); }
+  },
+  { // 24 — لقطة واسعة من فوق: الحوض كامل، السفينة على الكتل، الرافعة والمبنى والعمّال، والبحر خلف البوابة
     a: S[23], b: DURATION, vis: { dock: 1, gate: 1, blocks: 1, shores: 1, workers: 1 },
-    upd(t, k) { dockWaterAt(-30); setShip(-95, SIT_KEEL, 0, Math.PI); animateWorkers(t - this.a + 2);
-      shadowAt(V(-60, -4, 0), 120);
-      return camKeys([[0, V(-22, -7.5, -14.5), V(-46, -11.5, 0), 48], [0.4, V(-18, 6, -16.5), V(-52, -9, 1), 46], [1, V(-8, 48, -70), V(-76, -8, 2), 46]], k); }
+    upd(t, k) { dockWaterAt(-30); setShip(-95, SIT_KEEL, 0, Math.PI); animateWorkers(t - this.a + 1.5);
+      shadowAt(V(-110, -4, 0), 150);
+      const m = 1.4 / (this.b - this.a); // move 1.4 s, then hold still to the end
+      return camKeys([[0, V(-282, 88, 7), V(-92, -6, 1), 46], [m, V(-298, 100, 8), V(-90, -6, 1), 46], [1, V(-298, 100, 8), V(-90, -6, 1), 46]], k); }
   },
 ];
 let barnBuilt = false;
@@ -1106,13 +1205,21 @@ function breach(b, t) {
 }
 function pitLevel(y, churn, t = 0) {
   pitWater.position.y = y; pitWater.visible = y > PIT.bottom - 0.5;
-  pitWater.material.uniforms.churn.value = clamp(churn) * 0.22; pitWater.material.uniforms.foamAmount.value = 0.3 + clamp(churn) * 0.45; useFoam(pitWater, FOAM.coast);
+  pitWater.material.uniforms.churn.value = clamp(churn) * 0.06; pitWater.material.uniforms.foamAmount.value = 0.35 + clamp(churn) * 0.7; useFoam(pitWater, FOAM.coast);
   const b = breachK; if (b > 0.001) {
     updateFlow(b, clamp(0.15 + b * 1.2), y, t);
     const sp = sprayPts.material.uniforms; sp.time.value = t; sp.amt.value = clamp(b * 2) * clamp((-y - 0.5) / 3);
-    sp.src.value.set(-31, Math.max(y, -6) + 0.5, 0); sp.scale.value = H * 0.32;
+    sp.src.value.set(-31, Math.max(y, -7) + 0.5, 0); sp.scale.value = H * 0.5;
     flowMesh.material.uniforms.fade.value = clamp((-y + 0.3) / 1.5) * 0.9 + 0.1;
   }
+}
+const POUR = 3.0;
+function under(t) { xSection(t); setShip(-95, SIT_KEEL, 0, Math.PI); dockWaterAt(-30); shadowAt(V(-40, -8, 0), 90); G.weight.forEach(a => a.visible = false); }
+function setPour(h, t, hose) {
+  G.pour.scale.y = Math.max(0.01, h); G.pour.position.y = FLOOR + h / 2;
+  const top = FLOOR + h, hx = -26, hz = 4; G.hose.visible = G.stream.visible = hose;
+  const hl = COPE + 13 - (top + 2.2); G.hose.scale.y = hl; G.hose.position.set(hx, top + 2.2 + hl / 2, hz);
+  G.stream.scale.y = 2.2; G.stream.position.set(hx, top + 1.1, hz);
 }
 function zSection() { setClip(V(0, 0, -1), 0); U.uCapLight.value = 0.95; for (const w of [sea]) { w.userData.noMirror = false; } }
 function xSection(t) { setClip(V(-1, 0, 0), XC); U.uCapLight.value = 0.95; gateGroup.visible = false; }
@@ -1136,13 +1243,13 @@ function applyShot(s, t) {
   if (scene.fog && !s.vis.under) scene.fog = null;
   if (window.__hook) window.__hook();
 }
-const XF = 0.5; // crossfade duration
+const XF = 0; // hard cuts: never two images on top of each other
 function renderAt(t) {
   curT = t; resize();
   const i = shotAt(t), s = SHOTS[i];
   let prev = null, next = null, f = 0;
-  if (i > 0 && t < s.a + XF / 2) { prev = SHOTS[i - 1]; next = s; f = (t - (s.a - XF / 2)) / XF; }
-  else if (i < SHOTS.length - 1 && t > s.b - XF / 2) { prev = s; next = SHOTS[i + 1]; f = (t - (s.b - XF / 2)) / XF; }
+  if (XF > 0 && i > 0 && t < s.a + XF / 2) { prev = SHOTS[i - 1]; next = s; f = (t - (s.a - XF / 2)) / XF; }
+  else if (XF > 0 && i < SHOTS.length - 1 && t > s.b - XF / 2) { prev = s; next = SHOTS[i + 1]; f = (t - (s.b - XF / 2)) / XF; }
   if (prev) {
     applyShot(prev, Math.min(t, prev.b - 0.001)); composer.render();
     copyMat.uniforms.t.value = composer.readBuffer.texture; fsQuad.material = copyMat; renderer.setRenderTarget(rtA); renderer.render(fsScene, fsCam);
