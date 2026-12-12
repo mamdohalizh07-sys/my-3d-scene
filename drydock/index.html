@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>الحوض الجاف — كيف تصلّح سفينة عملاقة</title>
+<meta name="theme-color" content="#0b1622">
+<style>
+@font-face{font-family:"Cairo";src:url("fonts/Cairo.ttf") format("truetype");font-weight:200 1000;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#05080c;overflow:hidden;font-family:"Cairo",system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;background:#000;
+  width:min(100vw,calc(100vh*9/16));height:min(100vh,calc(100vw*16/9));container-type:size}
+#stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+/* الترجمة: ٣.٥٪ من ارتفاع الشاشة، سطرين كحد أقصى، فوق الحافة السفلية بـ ١٢٪ */
+#sub{position:absolute;left:3cqw;right:3cqw;bottom:12cqh;text-align:center;pointer-events:none;direction:rtl}
+#sub .t{display:inline;white-space:nowrap;font-weight:800;font-size:3.5cqh;line-height:1.62;color:#fff;
+  background:rgba(6,10,14,.42);padding:.06em .42em .14em;border-radius:.32em;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+  text-shadow:0 .05em .18em rgba(0,0,0,.55)}
+#sub .bad{color:#ff4d40}
+#sub .good{color:#3fe07c}
+#sub{opacity:0}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4cqh;
+  background:radial-gradient(ellipse at 50% 40%,rgba(30,40,55,.55),rgba(3,6,10,.92));z-index:5;transition:opacity .6s}
+#overlay h1{font-weight:1000;font-size:9cqw;line-height:1.4;text-align:center;color:#e9f2f7}
+#play{width:26cqw;height:26cqw;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(145deg,#5fd0ff,#1f7fc4);
+  box-shadow:0 0 0 2cqw rgba(90,190,255,.16),0 2cqw 6cqw rgba(20,120,200,.45);display:flex;align-items:center;justify-content:center;transition:transform .2s}
+#play:disabled{filter:grayscale(1);opacity:.5;cursor:wait}
+#play:not(:disabled):hover{transform:scale(1.06)}
+#play svg{width:42%;height:42%;margin-left:3cqw}
+#load{font-weight:700;font-size:4cqw;opacity:.75;min-height:6cqw}
+.export #overlay{display:none!important}
+@media (max-aspect-ratio:9/16){#stage{width:100vw;height:100vh;height:100dvh}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="stage">
+  <div id="sub"></div>
+  <div id="overlay">
+    <h1>الحوض الجاف<br>كيف تصلّح سفينة عملاقة؟</h1>
+    <button id="play" disabled aria-label="تشغيل"><svg viewBox="0 0 24 24"><path d="M6 3.5v17l14-8.5z" fill="#fff"/></svg></button>
+    <div id="load">جاري التحميل…</div>
+  </div>
+</div>
+<audio id="voice" src="voice.mp3" preload="auto"></audio>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
