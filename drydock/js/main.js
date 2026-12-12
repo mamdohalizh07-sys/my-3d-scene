@@ -150,14 +150,14 @@ vec3 capColor(int kind, vec3 p){
   float n = vn(q*1.3)*0.6+vn(q*4.1)*0.4;
   if(kind==1){ // soil strata: topsoil / sand / silty clay / sand+gravel / clay / rock
     float y = p.y + (vn(vec2(q.x*0.045,3.))-0.5)*2.2 + (n-0.5)*0.45;
-    float peb = smoothstep(0.80,0.86, vn(q*3.1+7.)) ; float peb2 = smoothstep(0.83,0.88, vn(q*1.4+3.));
+    float peb = smoothstep(0.82,0.86, vn(q*3.1+7.))*0.7 ; float peb2 = smoothstep(0.86,0.9, vn(q*1.4+3.))*0.6;
     vec3 c;
     if(y>1.0) c=mix(vec3(0.20,0.14,0.09),vec3(0.27,0.19,0.12),n);
     else if(y>-5.5) { c=mix(vec3(0.70,0.57,0.38),vec3(0.62,0.50,0.33),smoothstep(0.35,0.65,fract(y*0.9+n*0.4))); c=mix(c,vec3(0.5,0.47,0.42),peb*0.4); }
     else if(y>-9.5) c=mix(vec3(0.44,0.35,0.26),vec3(0.38,0.30,0.22),fract(y*1.3+n*0.6));
     else if(y>-20.) { c=vec3(0.56,0.48,0.36); c=mix(c,vec3(0.40,0.39,0.37),peb); c=mix(c,vec3(0.30,0.29,0.28),peb2*0.7); }
     else if(y>-30.) c=mix(vec3(0.36,0.30,0.25),vec3(0.31,0.26,0.22),smoothstep(0.4,0.6,fract(y*0.4+n*0.3)));
-    else { float rk=vn(q*0.6); c=mix(vec3(0.40,0.39,0.37),vec3(0.30,0.30,0.29),smoothstep(0.45,0.55,rk)); c*=1.0-smoothstep(0.93,0.98,vn(q*2.2))*0.5; }
+    else { float rk=vn(q*0.35)*0.6+vn(q*1.1)*0.4; c=mix(vec3(0.42,0.40,0.37),vec3(0.33,0.32,0.30),smoothstep(0.3,0.7,rk)); }
     return c*(0.9+n*0.2);
   }
   if(kind==2){ // concrete with aggregate
@@ -331,7 +331,7 @@ function buildWorld() {
   sh.lineTo(0, DW + 3); sh.lineTo(-1.45, DW + 3); sh.lineTo(-1.45, -DW - 3); sh.lineTo(0, -DW - 3); sh.lineTo(0, -4000);
   const seaGeo = new THREE.ShapeGeometry(sh, 4); seaGeo.rotateX(Math.PI / 2); // shape y -> world z
   fixPlaneUp(seaGeo);
-  sea = makeWater(seaGeo, { color: 0x0f4a55, size: 0.75, dist: 2.2 });
+  sea = makeWater(seaGeo, { color: 0x0f4a55, size: 1.0, dist: 1.6 });
   G.always.add(sea);
   // foam masks
   FOAM.coast = foamMask('coast'); FOAM.dock = foamMask('dock'); FOAM.gate = foamMask('gate');
@@ -378,12 +378,12 @@ function foamMask(kind) {
   const line = (pts, w, a, blur) => { g.filter = `blur(${blur}px)`; g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach((p, i) => { const q = P(p[0], p[1]); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.stroke(); };
   if (kind === 'coast') {
     // shoreline foam: where terrain crosses 0
-    const pts = []; for (let z = -240; z <= 240; z += 3) { let x0 = 0; for (let x = -20; x < 60; x += 0.25) { if (coastH(x, z, 0) < 0.05) { x0 = x; break; } } pts.push([x0, z]); }
-    line(pts, 10, 0.9, 4); line(pts, 26, 0.35, 10);
+    const pts = []; for (let z = -240; z <= 240; z += 3) { let x0 = 0; for (let x = -20; x < 60; x += 0.25) { if (coastH(x, z, 0) < 0.05) { x0 = x; break; } } pts.push([x0 + Math.sin(z * 0.11) * 2.5 + Math.sin(z * 0.37) * 1.2, z]); }
+    line(pts, 7, 0.55, 4); line(pts, 18, 0.2, 10);
     // breach: channel + radial plume into the pit
     line([[10, 0], [-30, 0]], 30, 1.0, 8);
-    { g.filter = 'blur(10px)'; const c0 = P(-36, 0); const gr = g.createRadialGradient(c0[0], c0[1], 0, c0[0], c0[1], 40 / rect[2] * N);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }
+    { g.filter = 'blur(10px)'; const c0 = P(-38, 0); const gr = g.createRadialGradient(c0[0], c0[1], 0, c0[0], c0[1], 26 / rect[2] * N);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }
     // pit rim
     { const rim = []; for (let a = 0; a <= 6.3; a += 0.05) { const c = Math.cos(a), s2 = Math.sin(a); const k = Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s2), 4), -0.25) * 0.93; rim.push([PIT.cx + PIT.a * c * k, PIT.b * s2 * k]); } line(rim, 7, 0.6, 5); }
   } else if (kind === 'gate') {
@@ -432,7 +432,7 @@ function coastH(x, z, b) {
   // breach channel: from sea (x≈+6) through the barrier into the pit
   if (b > 0) {
     const w = 4.0 + 6 * b, prof = Math.exp(-Math.pow(z / w, 4));
-    const along = sstep(8, -2, x) * (1 - sstep(-40, -30, x)) ;
+    const along = sstep(8, -2, x) * sstep(-46, -36, x);
     const floor = lerp(0.0, -3.0, sstep(-12, -34, x));
     const reach = sstep(-36 + 46 * (1 - b), -36 + 46 * (1 - b) + 6, -x * -1 + 0) ; // unused smoothing
     const target = Math.min(h, floor);
@@ -636,6 +636,7 @@ function buildGate() {
   // internal stiffening deck
   const g = new THREE.ExtrudeGeometry(s, { depth: 2 * z, bevelEnabled: false }); g.translate(0, 0, -z); boxUV(g, 4);
   gateShell = new THREE.Mesh(g, M.gate); gateShell.castShadow = gateShell.receiveShadow = true; gateGroup.add(gateShell);
+  for (const sd of [-1, 1]) { const e = new THREE.Mesh(boxUV(new THREE.BoxGeometry(x1 - x0, y1 - y0, t), 4), M.gate); e.position.set((x0 + x1) / 2, (y0 + y1) / 2, sd * (z - t / 2)); e.castShadow = e.receiveShadow = true; gateGroup.add(e); }
   // horizontal frames inside (visible in section)
   for (const yy of [-8.5, -3.5]) { const f = new THREE.Mesh(boxUV(new THREE.BoxGeometry(x1 - x0 - 2 * t, 0.25, 2 * z - 0.2), 2), M.gate); f.position.set((x0 + x1) / 2, yy, 0); gateGroup.add(f);
     // openings so water can pass: represent as gap in middle (two halves)
@@ -825,12 +826,12 @@ function buildBarnacles() {
   const geo = new THREE.LatheGeometry([new THREE.Vector2(0.0, 0.0), new THREE.Vector2(1.0, 0.0), new THREE.Vector2(0.85, 0.45), new THREE.Vector2(0.5, 0.8), new THREE.Vector2(0.3, 0.75), new THREE.Vector2(0.22, 0.55)], 9);
   geo.rotateX(Math.PI / 2); // axis +z = surface normal
   const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { const k = 1 + (hash(i * 3.3) - 0.5) * 0.25; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i)); } geo.computeVertexNormals();
-  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.9, map: T.concrete2.map }), { caustic: true });
-  const N = 3600; barnacles = new THREE.InstancedMesh(geo, mat, N);
+  const mat = patch(new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.85, map: T.concrete2.map, emissive: 0x1b2a26, emissiveIntensity: 1 }), { caustic: true });
+  const N = 7000; barnacles = new THREE.InstancedMesh(geo, mat, N);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), z = V(0, 0, 1), col = new THREE.Color();
   let k = 0, tries = 0; ship.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(ship.matrixWorld).invert();
-  while (k < N && tries < 2600) {
+  while (k < N && tries < 5000) {
     tries++;
     // cluster centres
     const cx = -72 + hash(tries * 1.7) * 84, cz = (hash(tries * 2.9) - 0.5) * 24;
@@ -845,7 +846,7 @@ function buildBarnacles() {
       const off = V((hash(k * 1.9) - 0.5), (hash(k * 2.3) - 0.5), (hash(k * 4.7) - 0.5)).multiplyScalar(2.4);
       off.addScaledVector(nrm, -off.dot(nrm));
       const pp = hp.clone().add(off).addScaledVector(nrm, -0.02);
-      q.setFromUnitVectors(z, nrm); const r = 0.09 + Math.pow(hash(k * 6.1), 2) * 0.3; s.set(r, r, r * (0.8 + hash(k) * 0.6));
+      q.setFromUnitVectors(z, nrm); const r = 0.07 + Math.pow(hash(k * 6.1), 2) * 0.22; s.set(r, r, r * (0.45 + hash(k) * 0.35));
       m.compose(pp.applyMatrix4(inv), q.premultiply(new THREE.Quaternion().setFromRotationMatrix(inv)), s);
       barnacles.setMatrixAt(k, m); col.setHSL(0.1 + hash(k * 7) * 0.04, 0.08 + hash(k * 8) * 0.16, 0.45 + hash(k * 9) * 0.35); barnacles.setColorAt(k, col); k++;
     }
@@ -1011,7 +1012,7 @@ function baseState(t) {
   scene.fog = null; scene.background = SKY.bg; scene.environmentIntensity = 1.15; sun.intensity = 3.1; uwHemi.intensity = 0;
   U.uCaustic.value = 0; U.uFoul.value = 0; U.uWetTop.value = -100; U.uWaterY.value = -100; U.uFresh.value = 0; U.uCapLight.value = 1.0;
   setClip(null); useFoam(sea, FOAM.dock); useFoam(dockWater, FOAM.dock);
-  for (const w of [sea, dockWater, pitWater]) { const u = w.material.uniforms; u.time.value = t * 0.9; u.churn.value = 0; u.foamAmount.value = 1; u.alpha.value = 1; w.userData.noMirror = false; u.mirrorMix.value = 1; } sea.material.uniforms.distortionScale.value = 2.2;
+  for (const w of [sea, dockWater, pitWater]) { const u = w.material.uniforms; u.time.value = t * 0.9; u.churn.value = 0; u.foamAmount.value = 1; u.alpha.value = 1; w.userData.noMirror = false; u.mirrorMix.value = 1; u.reflectivity.value = 1; } sea.material.uniforms.distortionScale.value = 1.6;
   dockWater.material.uniforms.mirrorMix.value = 0.45; dockWater.material.uniforms.skyRefl.value.set(0x8fa9b4);
   dockWater.material.transparent = false; dockWater.material.depthWrite = true;
   sea.position.y = 0; gateGroup.position.set(0, 0, 0); gateGroup.rotation.set(0, 0, 0); setGateWater(0);
@@ -1050,7 +1051,7 @@ const SHOTS = [
   { // 3 — السفينة تظهر في البحر
     a: S[2], b: S[3], vis: { coast: 1, wake: 1 },
     upd(t, k) { breach(1, t); pitLevel(-0.12, clamp(0.9 - (t - this.a) * 0.25), t);
-      const lt = t - this.a, sz = SEA_SHIP.z + 60 - lt * 7.0; const bb = bob(t); setShip(SEA_SHIP.x, -DRAFT + bb.y, sz, Math.PI / 2, bb.r, bb.p);
+      const lt = t - this.a, sz = SEA_SHIP.z + 60 - lt * 7.0; sea.material.uniforms.reflectivity.value = 0.35; sea.material.uniforms.distortionScale.value = 1.2; const bb = bob(t); setShip(SEA_SHIP.x, -DRAFT + bb.y, sz, Math.PI / 2, bb.r, bb.p);
       shipWake.position.set(SEA_SHIP.x, 0.07, sz + 58); shipWake.rotation.y = 0; shipWake.material.uniforms.time.value = t;
       shadowAt(V(SEA_SHIP.x, 0, sz + 10), 120);
       const c = V(SEA_SHIP.x, 0, sz);
@@ -1061,7 +1062,7 @@ const SHOTS = [
     upd(t, k) { underState(t); const bb = bob(t, 1.4); setShip(SEA_SHIP.x, -DRAFT + bb.y, SEA_SHIP.z, Math.PI / 2, bb.r, bb.p);
       shadowAt(V(SEA_SHIP.x, -8, SEA_SHIP.z), 90);
       const zc = SEA_SHIP.z + lerp(52, 8, k);
-      return { p: V(SEA_SHIP.x + 9.5, -12.2 + Math.sin(t * 0.6) * 0.15, zc), t: V(SEA_SHIP.x + 0.5, -6.6, zc - 12), fov: 54 }; }
+      return { p: V(SEA_SHIP.x + 7.5, -10.4 + Math.sin(t * 0.6) * 0.12, zc), t: V(SEA_SHIP.x + 0.5, -6.9, zc - 10), fov: 56 }; }
   },
   { // 6 — حوض خرسانة مليان ماء والسفينة تدخل ببطء
     a: S[5], b: S[6], vis: { dock: 1, dockWater: 1 },
@@ -1187,7 +1188,7 @@ const SHOTS = [
     upd(t, k) { dockWaterAt(-30); setShip(-95, SIT_KEEL, 0, Math.PI); animateWorkers(t - this.a + 1.5);
       shadowAt(V(-110, -4, 0), 150);
       const m = 1.4 / (this.b - this.a); // move 1.4 s, then hold still to the end
-      return camKeys([[0, V(-282, 88, 7), V(-92, -6, 1), 46], [m, V(-298, 100, 8), V(-90, -6, 1), 46], [1, V(-298, 100, 8), V(-90, -6, 1), 46]], k); }
+      return camKeys([[0, V(-284, 90, 4), V(-92, -2, 8), 50], [m, V(-300, 102, 4), V(-90, -2, 8), 50], [1, V(-300, 102, 4), V(-90, -2, 8), 50]], k); }
   },
 ];
 let barnBuilt = false;
@@ -1205,7 +1206,7 @@ function breach(b, t) {
 }
 function pitLevel(y, churn, t = 0) {
   pitWater.position.y = y; pitWater.visible = y > PIT.bottom - 0.5;
-  pitWater.material.uniforms.churn.value = clamp(churn) * 0.06; pitWater.material.uniforms.foamAmount.value = 0.35 + clamp(churn) * 0.7; useFoam(pitWater, FOAM.coast);
+  pitWater.material.uniforms.churn.value = clamp(churn) * 0.03; pitWater.material.uniforms.foamAmount.value = 0.2 + clamp(churn) * 0.55; useFoam(pitWater, FOAM.coast);
   const b = breachK; if (b > 0.001) {
     updateFlow(b, clamp(0.15 + b * 1.2), y, t);
     const sp = sprayPts.material.uniforms; sp.time.value = t; sp.amt.value = clamp(b * 2) * clamp((-y - 0.5) / 3);

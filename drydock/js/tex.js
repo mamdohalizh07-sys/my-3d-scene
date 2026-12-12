@@ -161,7 +161,7 @@ export function crackTex(N = 1024, seed = 31) {
       if (depth < 3 && rnd() < 0.06) crack(x, y, ang + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.6), len * 0.5, w * 0.7, t, depth + 1);
     }
   }
-  for (let k = 0; k < 6; k++) { const a0 = rnd() * 6.28; const x0 = N * (0.42 + rnd() * 0.16), y0 = N * (0.42 + rnd() * 0.16);
+  for (let k = 0; k < 4; k++) { const a0 = rnd() * 6.28; const x0 = N * (0.42 + rnd() * 0.16), y0 = N * (0.42 + rnd() * 0.16);
     crack(x0, y0, a0, 85 + rnd() * 50, 13, 0, 0); crack(x0, y0, a0 + Math.PI + (rnd() - 0.5) * 0.6, 60 + rnd() * 40, 11, 0, 1); }
   const tmax = Math.max(...segs.map(s => s[5]));
   g.lineCap = 'round';
