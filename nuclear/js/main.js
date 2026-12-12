@@ -91,7 +91,7 @@ composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = min(c, vec4(64.0)); }' }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.45, 0.9); composer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.3, 0.15, 1.0); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, vig: { value: 0.3 }, red: { value: 0 }, fade: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -125,12 +125,12 @@ const ENV = {
   site() { scene.background = hdr; scene.environment = envMap; scene.backgroundRotation.y = scene.environmentRotation.y = 5.58; scene.backgroundIntensity = 0.75; scene.environmentIntensity = 0.8;
     scene.fog = FOG.site; sun.color.set(0xffc996); sun.intensity = 3.2; rim.intensity = 0; renderer.toneMappingExposure = 1.0; bloom.strength = 0.22; bloom.threshold = 1.4; },
   dark() { scene.background = BG.dark; scene.environment = envMap; scene.environmentRotation.y = 0; scene.environmentIntensity = 0.45; scene.fog = null;
-    sun.color.set(0xfff0e0); sun.intensity = 2.4; rim.intensity = 1.8; rim.position.set(-4, 2, -3); renderer.toneMappingExposure = 1.0; bloom.strength = 0.6; bloom.threshold = 0.85; },
+    sun.color.set(0xfff0e0); sun.intensity = 2.4; rim.intensity = 1.8; rim.position.set(-4, 2, -3); renderer.toneMappingExposure = 1.0; bloom.strength = 0.4; bloom.threshold = 1.0; },
   indoor() { scene.background = BG.indoor; scene.environment = envMap; scene.environmentRotation.y = 0; scene.environmentIntensity = 0.35; scene.fog = FOG.indoor;
-    sun.color.set(0xffe6cc); sun.intensity = 2.2; rim.intensity = 1.0; rim.position.set(-40, 30, -30); renderer.toneMappingExposure = 1.0; bloom.strength = 0.6; bloom.threshold = 0.85; },
+    sun.color.set(0xffe6cc); sun.intensity = 2.2; rim.intensity = 1.0; rim.position.set(-40, 30, -30); renderer.toneMappingExposure = 1.0; bloom.strength = 0.28; bloom.threshold = 1.1; },
 };
 const BG = { dark: new THREE.Color(0x04070c), indoor: new THREE.Color(0x05080c) };
-const FOG = { site: new THREE.Fog(0xd9ae8c, 900, 5200), indoor: new THREE.FogExp2(0x05080c, 0.002) };
+const FOG = { site: new THREE.Fog(0xd9ae8c, 900, 5200), indoor: new THREE.FogExp2(0x05080c, 0.0008) };
 
 /* ================= المجموعات ================= */
 const G = {};
@@ -284,7 +284,7 @@ function cutState(t, o = {}) {
   const h = CUT.userData.H;
   h.setWater(o.water ?? 15.2); h.melt(o.melt ?? 0, t); h.setCtrl(o.ctrl ?? 0.35);
   const heat = o.heat ?? 0; h.fuelMat.emissiveIntensity = heat * 1.1; h.fuelMat.emissive.setHex(heat > 0.8 ? 0xffd2a0 : 0xff6a20);
-  const glow = o.glow ?? 1; h.coreGlow.material.opacity = 0.25 * glow; h.coreLight.intensity = 60 * glow + heat * 30; h.coreLight.color.setHex(heat > 0.3 ? 0xff8a40 : 0x4a90ff);
+  const glow = o.glow ?? 1; h.coreGlow.material.opacity = 0.12 * glow; h.coreLight.intensity = 60 * glow + heat * 30; h.coreLight.color.setHex(heat > 0.3 ? 0xff8a40 : 0x4a90ff);
   const hw = o.hotWater ?? 0; h.water.material.color.setHex(0x3fa9ff).lerp(new THREE.Color(0xff9a5a), hw * 0.6); h.water.material.emissive.setHex(0x2a7dff).lerp(new THREE.Color(0xff5a20), hw * 0.7);
   const pa = o.arrows ?? 0; h.pArrows.forEach((a, i) => { a.visible = pa > 0.01; const L = (1.6 + 0.25 * Math.sin(t * 6 + i)) * pa; a.userData.set(Math.max(0.05, L));
     a.position.set(Math.cos(a.userData.ang) * (2.7 + L), a.userData.y, Math.sin(a.userData.ang) * 0 - 0.2); });
@@ -406,7 +406,7 @@ const SHOTS = [
   },
   { // 16 — الغيمة البيضا بخار موية من أبراج التبريد
     env: 'site', vis: { site: 1 },
-    upd(t, l, k) { siteState(t, {}); shadowAt(V(-110, 0, -240), 260);
+    upd(t, l, k) { siteState(t, { plume: 0.75 }); shadowAt(V(-110, 0, -240), 260);
       return camKeys([[0, V(60, 14, 160), V(-110, 70, -260), 40], [1, V(40, 30, 130), V(-110, 230, -260), 44]], k); }
   },
   { // 17 — مشكلة أخطر: الوقود يظل يسخن بعد الإطفاء
@@ -470,7 +470,17 @@ const SHOTS = [
       return camKeys([[0, V(330, 40, 520), V(40, 70, -120), 40], [0.6, V(470, 120, 760), V(220, 50, 40), 40], [1, V(470, 120, 760), V(220, 50, 40), 40]], k); }
   },
 ];
-SHOTS.forEach((s, i) => { s.a = S[i]; s.b = i + 1 < S.length ? S[i + 1] : DURATION; });
+// زوايا متعددة: قطع داخل كل لقطة إلى زاوية ثانية (k, yaw°, نسبة المسافة, ارتفاع)
+const ALT = { 2: [0.62, 70, 0.8, 0.3], 3: [0.5, -60, 0.9, 0.25], 4: [0.5, 35, 0.85, 0.2], 5: [0.5, -45, 0.8, 0.2], 6: [0.5, 50, 0.9, 0.3],
+  7: [0.45, -40, 0.85, 0.4], 8: [0.5, 70, 0.75, -0.2], 9: [0.5, -80, 0.8, 0.1], 10: [0.5, -30, 0.7, -0.1], 11: [0.5, -35, 0.85, 0.1],
+  12: [0.5, 30, 0.8, 0.2], 13: [0.5, 40, 0.7, 0.3], 15: [0.5, -30, 0.8, 0.2], 16: [0.5, -55, 1.9, -0.05], 17: [0.5, 90, 0.8, 0.2],
+  18: [0.5, 30, 0.75, 0.15], 20: [0.5, 30, 0.85, 0.1], 22: [0.5, -30, 0.85, 0.2], 24: [0.45, -50, 0.8, 0.1] };
+function applyAlt(c, a, k) {
+  const off = c.p.clone().sub(c.t); const drift = (k - a[0]) * 10;
+  off.applyAxisAngle(V(0, 1, 0), (a[1] + drift) * Math.PI / 180).multiplyScalar(a[2]); off.y += a[3] * off.length();
+  const p = c.t.clone().add(off); return { p, t: c.t, fov: c.fov };
+}
+SHOTS.forEach((s, i) => { s.alt = ALT[i]; s.a = S[i]; s.b = i + 1 < S.length ? S[i + 1] : DURATION; });
 
 /* ================= الحلقة ================= */
 function shotAt(t) { for (let i = 0; i < SHOTS.length; i++) if (t < SHOTS[i].b) return i; return SHOTS.length - 1; }
@@ -480,7 +490,8 @@ function renderAt(t) {
   grade.uniforms.red.value = 0; grade.uniforms.fade.value = 0; hideTags();
   ENV[s.env](); setVis(s.vis);
   const l = t - s.a, k = clamp(l / (s.b - s.a));
-  const c = s.upd(t, l, k);
+  let c = s.upd(t, l, k);
+  if (s.alt && k >= s.alt[0]) { c = applyAlt(c, s.alt, k); if (s.env === 'site') c.p.y = Math.max(c.p.y, 4); }
   camera.position.copy(c.p); camera.lookAt(c.t); camera.fov = c.fov;
   const d = c.p.distanceTo(c.t); camera.near = Math.max(0.0005, d * 0.01); camera.far = Math.max(50, d * 400); camera.updateProjectionMatrix();
   if (SITE.visible) SITE.userData.H.water.material.uniforms.eye && SITE.userData.H.water.material.uniforms.eye.value.copy(camera.position);

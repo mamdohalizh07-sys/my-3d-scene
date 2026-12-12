@@ -371,7 +371,7 @@ export function buildCoreClose() {
   g.add(H.ctrl);
   H.setCtrl = (ins) => { H.ctrl.position.y = (1 - ins) * (L + 1.5); };
   // Cherenkov water volume
-  H.waterGlow = new THREE.Mesh(new THREE.BoxGeometry(N * P + 6, L + 10, N * P + 6), new THREE.MeshBasicMaterial({ color: 0x1e64ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
+  H.waterGlow = new THREE.Mesh(new THREE.BoxGeometry(N * P + 6, L + 10, N * P + 6), new THREE.MeshBasicMaterial({ color: 0x1e64ff, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide }));
   g.add(H.waterGlow);
   H.light = new THREE.PointLight(0x3d8bff, 300, 60, 1.4); H.light.position.set(0, 4, 0); g.add(H.light);
   H.heatLight = new THREE.PointLight(0xff6a2a, 0, 60, 1.4); H.heatLight.position.set(0, -2, 0); g.add(H.heatLight);
