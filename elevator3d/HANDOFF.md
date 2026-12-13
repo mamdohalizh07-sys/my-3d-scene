@@ -62,3 +62,13 @@
 - البطل نايم: `layHero()` يدوّر Clark −90° حول x. اللقطات القريبة لوجهه تستخدم `upZ = true` عشان راسه يكون فوق الكادر
 - ظلال الأقدام تحت الباب: `feetAt(t)` + `K.drawGap()` (canvas للشق وللضوء على الأرض)
 - انتبه: `g.add(mesh).position.set(...)` يحرك المجموعة نفسها مو الـmesh، لأن add يرجّع المجموعة
+
+# الرحلة التي لم تعد — أميليا إيرهارت (مقطع واحد)
+- الفيديو: `elevator3d/earhart.mp4` (1080×1920، 137 ث)، الصوت `earhart_voice.mp3`، المؤثرات `sfx_earhart.py` → `sfx_earhart.wav`
+- الصفحة: `earhart.html` + `js/earhart.js` (الخط الزمني) + `js/pacific.js` (السماء Sky.js ومعها PMREM لكل وقت، المحيط بخريطة نورمال مولّدة وطبقتين متحركتين، الغيوم sprites، الطيارة، الكرة الأرضية من world-atlas، الجزر، النخيل instanced، السفن، الكابينة، غرفة الراديو، أغراض الجزيرة)
+- التصدير: `node exporta.js <i> <n> <outDir>`
+- الطيارة: `models/electra.glb` = "Lockheed 10 Electra" من Sketchfab (CC-BY)، وعليها رقم طيارة أميليا NR16020. الموديل مايل بزاوية، و`prepPlane()` يعدّله تلقائيًا (من الكابينة للذيل) ويحجّمه لطول جناح ١٦.٧٦ م
+- مكتبات جديدة في lib: `addons/objects/Sky.js` (three r187)، `topojson-client.min.js`، وبيانات `assets/geo/land-110m.json` (world-atlas، ISC)
+- مهم: الـbloom لازم يكون صفر في المشاهد الخارجية، لأن قيم Sky.js عالية وتغطي الصورة بضباب أبيض
+- مهم: camera.far = 120000، و near = 0.6 برا (عشان ما يصير z-fighting من ارتفاع ١٦ كم) و 0.03 داخل الغرف والكابينة
+- الطيار ما يبان وجهه أبدًا (الشخصيات الحقيقية ما نرسم وجوهها)

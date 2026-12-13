@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الرحلة التي لم تعد — أميليا إيرهارت</title>
+<style>
+@font-face{font-family:"Cairo";src:url("fonts/Cairo.ttf") format("truetype");font-weight:200 1000;font-display:block}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#000;overflow:hidden;font-family:"Cairo",system-ui,sans-serif;color:#fff}
+#stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);aspect-ratio:9/16;height:100vh;max-width:100vw;background:#000}
+@media (max-aspect-ratio:9/16){#stage{width:100vw;height:auto}}
+#out{width:100%;height:100%;display:block}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;background:rgba(0,0,0,.7);cursor:pointer;transition:opacity .5s}
+#overlay b{font-size:5vh;font-weight:900}
+#overlay span{font-size:2.4vh;opacity:.8}
+body.export #overlay{display:none}
+</style>
+<script src="lib/topojson-client.min.js"></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="stage"><canvas id="out" width="1080" height="1920"></canvas>
+  <div id="overlay"><b>▶ الرحلة التي لم تعد</b><span id="load">جاري التحميل…</span></div>
+</div>
+<audio id="voice" src="earhart_voice.mp3" preload="auto"></audio>
+<script type="module" src="js/earhart.js"></script>
+</body>
+</html>
