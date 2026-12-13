@@ -15,7 +15,7 @@ export async function loadModels() {
 }
 
 /* compute the frame data used by pose(): rest local quats, rest model-space world quats, T-pose fixes for arms */
-function rigInfo(root, B) {
+export function rigInfo(root, B) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Quaternion(); root.getWorldQuaternion(inv).invert();
   const rest = {}, Rw = {}, RwI = {}, P = {};
