@@ -59,7 +59,7 @@ export function buildMaterials() {
   M.wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.6 });
   M.leaf = new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.7, side: THREE.DoubleSide });
   M.pot = new THREE.MeshStandardMaterial({ color: 0x2a2725, roughness: 0.5 });
-  M.hood = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.92, side: THREE.DoubleSide });
+  M.hood = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.95, envMapIntensity: 0.4, side: THREE.DoubleSide });
   M.void = new THREE.MeshBasicMaterial({ color: 0x000000 });
 }
 // canvas display (floor indicator)
@@ -143,6 +143,8 @@ export function buildSet() {
   // side walls + ceiling of lobby
   lb.add(box(0.1, wallH, 6, M.plaster, -3.2, wallH / 2, LZ + 3)); lb.add(box(0.1, wallH, 6, M.plaster, 3.2, wallH / 2, LZ + 3));
   lb.add(box(7, 0.1, 6.5, M.plasterDark, 0, wallH + 0.05, LZ + 3));
+  lb.add(box(6.5, wallH, 0.1, M.plaster, 0, wallH / 2, LZ + 6.0));
+  lb.add(box(1.0, 2.2, 0.06, M.wood, -1.6, 1.1, LZ + 5.94)); lb.add(box(1.0, 2.2, 0.06, M.wood, 1.6, 1.1, LZ + 5.94));
   lb.add(box(7, 0.12, 0.02, M.trim, 0, 0.06, LZ + 0.11));
   // landing doors
   H.ldoors = [];
