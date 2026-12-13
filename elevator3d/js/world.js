@@ -40,6 +40,7 @@ export const M = {};
 export function buildMaterials() {
   const br = brushedTex();
   M.steel = new THREE.MeshStandardMaterial({ color: 0xc4c9cf, metalness: 0.9, roughness: 0.62, roughnessMap: br, envMapIntensity: 2.0 });
+  M.steelWall = new THREE.MeshStandardMaterial({ color: 0xb8bec6, metalness: 0.75, roughness: 0.82, roughnessMap: br, envMapIntensity: 1.6 });
   M.steelDark = new THREE.MeshStandardMaterial({ color: 0x7a8088, metalness: 1, roughness: 0.38, roughnessMap: br });
   M.steelPolish = new THREE.MeshStandardMaterial({ color: 0xd8dde3, metalness: 1, roughness: 0.2, envMapIntensity: 2 });
   M.seam = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, metalness: 0.4 });
@@ -87,11 +88,11 @@ export function buildSet() {
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, D), M.cabFloor); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; cab.add(fl);
   // back wall: 3 brushed panels with seams
   const pw = W / 3;
-  for (let i = 0; i < 3; i++) cab.add(box(pw - 0.008, CH, 0.03, M.steel, -W / 2 + pw * (i + 0.5), CH / 2, -D / 2 - 0.015));
+  for (let i = 0; i < 3; i++) cab.add(box(pw - 0.008, CH, 0.03, M.steelWall, -W / 2 + pw * (i + 0.5), CH / 2, -D / 2 - 0.015));
   cab.add(box(W, CH, 0.01, M.seam, 0, CH / 2, -D / 2 - 0.035));
   // side walls: 2 panels each
   for (const sx of [-1, 1]) {
-    for (let i = 0; i < 2; i++) cab.add(box(0.03, CH, D / 2 - 0.008, M.steel, sx * (W / 2 + 0.015), CH / 2, -D / 2 + D / 4 * (2 * i + 1)));
+    for (let i = 0; i < 2; i++) cab.add(box(0.03, CH, D / 2 - 0.008, M.steelWall, sx * (W / 2 + 0.015), CH / 2, -D / 2 + D / 4 * (2 * i + 1)));
     cab.add(box(0.01, CH, D, M.seam, sx * (W / 2 + 0.035), CH / 2, 0));
   }
   // skirting + handrails
@@ -128,7 +129,7 @@ export function buildSet() {
   H.cabLight = new THREE.SpotLight(0xfff1dc, 2.5, 6, 1.25, 0.9, 1.6); H.cabLight.position.set(0, CH - 0.05, -0.05); H.cabLight.target.position.set(0, 0, 0.1);
   H.cabLight.castShadow = true; H.cabLight.shadow.mapSize.set(2048, 2048); H.cabLight.shadow.bias = -0.0004; H.cabLight.shadow.normalBias = 0.02; H.cabLight.shadow.camera.near = 0.1;
   cab.add(H.cabLight, H.cabLight.target);
-  H.cabFill = new THREE.PointLight(0xfff1dc, 1.2, 4, 2); H.cabFill.position.set(0, 1.9, 0.3); cab.add(H.cabFill);
+  H.cabFill = new THREE.PointLight(0xfff1dc, 0.8, 4, 2); H.cabFill.position.set(0, 1.7, 0.6); cab.add(H.cabFill);
   // emergency light (red) — small lamp near ceiling
   H.emLamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.06), new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1a0a, emissiveIntensity: 0 })); H.emLamp.position.set(0, CH - 0.03, D / 2 - 0.05); cab.add(H.emLamp);
   H.emLight = new THREE.PointLight(0xff2a14, 0, 5, 1.4); H.emLight.position.set(0, CH - 0.12, D / 2 - 0.2); H.emLight.castShadow = true; H.emLight.shadow.mapSize.set(1024, 1024); H.emLight.shadow.bias = -0.002; cab.add(H.emLight);
