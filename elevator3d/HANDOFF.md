@@ -51,3 +51,14 @@
 
 ## قواعد Git
 اشتغل على الفرع نفسه وادفع له فقط. لا تفتح PR إلا إذا طُلب.
+
+# الصوت من المطبخ — الجزء الأول (مشروع جديد بنفس المحرك)
+- الفيديو: `elevator3d/kitchen-part1.mp4` (1080×1920، 72.5 ث)، الصوت `kitchen_voice.mp3`، المؤثرات `sfx_kitchen.py` → `sfx_kitchen.wav`
+- الصفحة: `kitchen.html` + `js/kitchen.js` (الخط الزمني) + `js/bedroom.js` (غرفة النوم، المطبخ، الأم، الجوال، شق الباب وظلال الأقدام)
+- التصدير: `node exportk.js <i> <n> <outDir>`
+- الأم: `models/mom.glb` = "Muslim woman" من Veterock على Sketchfab (CC-BY 4.0). خففته بـ gltf-transform (resize 1024، weld، simplify 0.35، metalrough لأن الأصل spec-gloss وthree ما يدعمه)
+- هيكلها Unreal (upperarm_l, lowerarm_l, thigh_l ...). الوضعية تنحسب مرة وحدة بـ `aim()` في `makeMom`
+- عيونها المغمضة: الحدقة والقزحية وبياض العين صارت بلون الجلد (الموديل ما فيه تعابير وجه)
+- البطل نايم: `layHero()` يدوّر Clark −90° حول x. اللقطات القريبة لوجهه تستخدم `upZ = true` عشان راسه يكون فوق الكادر
+- ظلال الأقدام تحت الباب: `feetAt(t)` + `K.drawGap()` (canvas للشق وللضوء على الأرض)
+- انتبه: `g.add(mesh).position.set(...)` يحرك المجموعة نفسها مو الـmesh، لأن add يرجّع المجموعة
