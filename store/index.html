@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>متجر بيت الهيل</title>
-<meta name="claude:search" content="متجر إلكتروني عربي تجريبي لبيع القهوة السعودية والتمور وأدوات القهوة، بتصميم يشبه متاجر المنصات السعودية مثل سلة وزد. يتصفح الزائر الأقسام، يبحث ويرتب المنتجات، يفتح صفحة المنتج ويختار الوزن، ويضيف للسلة ويطبق كود خصم ويكمل خطوات الطلب. واجهة من اليمين لليسار بألوان بني القهوة والأخضر الهيلي ورسومات لدلة وفناجين وتمر.">
+<meta name="claude:search" content="متجر إلكتروني عربي تجريبي لبيع القهوة السعودية والتمور وأدوات القهوة، بتصميم يشبه متاجر المنصات السعودية مثل سلة وزد. يتصفح الزائر الأقسام، يبحث ويرتب المنتجات، يفتح صفحة المنتج ويختار الوزن، ويضيف للسلة ويطبق كود خصم ويكمل خطوات الطلب. واجهة من اليمين لليسار بألوان بني القهوة والأخضر الهيلي وصور واقعية للدلة والفناجين والتمر.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -77,7 +77,15 @@ nav.cats a:hover,nav.cats a.on{color:var(--ink);border-color:var(--green)}
 .btn.block{width:100%}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .hero .row{display:flex;gap:10px;flex-wrap:wrap}
-@media(max-width:760px){.hero .wrap{grid-template-columns:1fr;padding-top:28px;text-align:center}.hero p{margin-inline:auto}.hero .row{justify-content:center}}
+.hero{position:relative;background:#1c110a url(img/hero.jpg) center left/cover no-repeat}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(to left,rgba(20,12,7,.92) 0%,rgba(20,12,7,.7) 38%,rgba(20,12,7,0) 70%)}
+.hero .wrap{position:relative;grid-template-columns:minmax(0,1fr);min-height:min(520px,68vh);padding-block:48px}
+.hero .wrap>div{max-width:520px}
+@media(max-width:760px){.hero{background-position:30% center}.hero::before{background:linear-gradient(to top,rgba(20,12,7,.95) 0%,rgba(20,12,7,.75) 55%,rgba(20,12,7,.25) 100%)}.hero .wrap{align-items:end;min-height:560px;text-align:center}.hero .wrap>div{margin-inline:auto}.hero p{margin-inline:auto}.hero .row{justify-content:center}}
+.ph{width:100%;height:100%;object-fit:cover;display:block;background:#fff}
+.circles span{overflow:hidden;background:#fff}
+.circles .ph{border-radius:50%}
+.promo .shot{width:100%;max-width:440px;justify-self:center;border-radius:20px;box-shadow:0 18px 40px rgba(0,0,0,.25);display:block}
 
 /* trust strip */
 .trust{background:var(--soft);border-bottom:1px solid var(--line)}
@@ -283,79 +291,6 @@ footer .logo strong{color:#fff}
     <p>بن خولاني وهرري، هيل مطحون طازج، وتمور مختارة من القصيم والمدينة. توصيل لكل مدن المملكة خلال يومين إلى أربعة أيام.</p>
     <div class="row"><a class="btn light" href="#shop">تسوّق الآن</a><a class="btn ghost" href="#offers">عروض الأسبوع</a></div>
    </div>
-   <div class="art" aria-hidden="true">
-    <svg viewBox="0 0 620 420">
-     <defs>
-      <linearGradient id="hg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5b64a"/><stop offset="1" stop-color="#b9831a"/></linearGradient>
-      <linearGradient id="hg2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f3e5d3"/><stop offset="1" stop-color="#d8c2a6"/></linearGradient>
-      <linearGradient id="hg3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4a2c"/><stop offset="1" stop-color="#4b2a17"/></linearGradient>
-     </defs>
-     <circle cx="330" cy="230" r="190" fill="#4a2e1d"/>
-     <circle cx="330" cy="230" r="140" fill="#553422"/>
-     <ellipse cx="320" cy="400" rx="300" ry="22" fill="#2a170d"/>
-     <!-- tray -->
-     <ellipse cx="320" cy="392" rx="250" ry="26" fill="url(#hg1)"/>
-     <ellipse cx="320" cy="386" rx="232" ry="18" fill="#c99528"/>
-     <!-- dallah -->
-     <g transform="translate(150 120)">
-      <ellipse cx="90" cy="262" rx="70" ry="10" fill="#7a5512" opacity=".6"/>
-      <path d="M40 260 Q30 200 52 170 L128 170 Q150 200 140 260 Z" fill="url(#hg1)"/>
-      <path d="M100 172 L128 170 Q150 200 140 260 L112 260 Q122 205 100 172Z" fill="#a8761a" opacity=".55"/>
-      <rect x="44" y="160" width="92" height="14" rx="5" fill="#e9c46a"/>
-      <path d="M58 160 Q60 110 75 92 L105 92 Q120 110 122 160Z" fill="url(#hg1)"/>
-      <path d="M95 94 L105 92 Q120 110 122 160 L108 160 Q108 120 95 94Z" fill="#a8761a" opacity=".5"/>
-      <rect x="70" y="80" width="40" height="14" rx="5" fill="#e9c46a"/>
-      <path d="M80 80 Q90 46 100 80Z" fill="#e9c46a"/>
-      <circle cx="90" cy="48" r="7" fill="#f1d78a"/>
-      <path d="M58 150 Q-10 110 -30 70 L-20 66 Q0 100 60 128Z" fill="#c9952a"/>
-      <path d="M134 120 Q190 130 180 200 Q172 236 140 236" fill="none" stroke="#c9952a" stroke-width="12" stroke-linecap="round"/>
-      <path d="M52 230 L128 230" stroke="#f1d78a" stroke-width="3" opacity=".8"/>
-      <path d="M48 244 L132 244" stroke="#8f6216" stroke-width="2" opacity=".6"/>
-     </g>
-     <!-- pour stream -->
-     <path d="M122 190 Q110 250 116 318" stroke="#c78f3a" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/>
-     <!-- finjan -->
-     <g transform="translate(78 318)">
-      <ellipse cx="38" cy="58" rx="40" ry="8" fill="#7a5512" opacity=".5"/>
-      <path d="M2 4 Q6 52 38 56 Q70 52 74 4Z" fill="url(#hg2)"/>
-      <path d="M50 6 L74 4 Q70 52 38 56 Q60 40 50 6Z" fill="#c4ab8b" opacity=".6"/>
-      <ellipse cx="38" cy="4" rx="36" ry="8" fill="#f8efe4"/>
-      <ellipse cx="38" cy="5" rx="30" ry="5" fill="#c99a4f"/>
-      <path d="M8 18 Q38 26 68 18" stroke="#2f7a4d" stroke-width="3" fill="none"/>
-     </g>
-     <!-- dates bowl -->
-     <g transform="translate(380 296)">
-      <ellipse cx="90" cy="88" rx="100" ry="12" fill="#7a5512" opacity=".5"/>
-      <g fill="url(#hg3)">
-       <ellipse cx="40" cy="30" rx="22" ry="13" transform="rotate(-20 40 30)"/>
-       <ellipse cx="80" cy="22" rx="23" ry="13" transform="rotate(10 80 22)"/>
-       <ellipse cx="120" cy="30" rx="22" ry="13" transform="rotate(25 120 30)"/>
-       <ellipse cx="60" cy="42" rx="22" ry="12" transform="rotate(-5 60 42)"/>
-       <ellipse cx="104" cy="44" rx="22" ry="12" transform="rotate(8 104 44)"/>
-      </g>
-      <g fill="#a9693f" opacity=".7">
-       <ellipse cx="34" cy="25" rx="8" ry="3" transform="rotate(-20 34 25)"/>
-       <ellipse cx="76" cy="17" rx="8" ry="3" transform="rotate(10 76 17)"/>
-       <ellipse cx="116" cy="25" rx="8" ry="3" transform="rotate(25 116 25)"/>
-      </g>
-      <path d="M0 44 Q10 92 90 94 Q170 92 180 44Z" fill="#f3e5d3"/>
-      <path d="M120 50 L180 44 Q170 92 90 94 Q150 80 120 50Z" fill="#cdb69a"/>
-      <ellipse cx="90" cy="44" rx="90" ry="10" fill="none" stroke="#fbf3e8" stroke-width="3"/>
-      <path d="M20 62 Q90 76 160 62" stroke="#2f7a4d" stroke-width="3" fill="none"/>
-     </g>
-     <!-- cardamom pods -->
-     <g fill="#5fae6e">
-      <ellipse cx="350" cy="384" rx="9" ry="5" transform="rotate(20 350 384)"/>
-      <ellipse cx="368" cy="380" rx="9" ry="5" transform="rotate(-25 368 380)"/>
-      <ellipse cx="338" cy="378" rx="8" ry="4.5" transform="rotate(-50 338 378)"/>
-     </g>
-     <!-- steam -->
-     <g fill="none" stroke="#e8d6c2" stroke-width="3" stroke-linecap="round" opacity=".5">
-      <path d="M104 300 q-10 -18 2 -34 q12 -16 0 -32"/>
-      <path d="M124 296 q-8 -14 2 -26"/>
-     </g>
-    </svg>
-   </div>
   </div>
  </section>
 
@@ -401,14 +336,7 @@ footer .logo strong{color:#fff}
     <p>استخدم الكود في السلة قبل إتمام الطلب. يسري على كل المنتجات ما عدا الهدايا الجاهزة.</p>
     <div class="code">HAIL10 <button id="copyCode" type="button">نسخ الكود</button></div>
    </div>
-   <svg viewBox="0 0 420 260" aria-hidden="true">
-    <rect x="40" y="70" width="340" height="170" rx="16" fill="#25623d"/>
-    <rect x="40" y="70" width="340" height="44" rx="16" fill="#1d4f31"/>
-    <rect x="196" y="70" width="28" height="170" fill="#d9a21b"/>
-    <path d="M210 70 Q170 10 140 36 Q130 62 210 70 Q250 10 280 36 Q290 62 210 70Z" fill="#e9c46a"/>
-    <g transform="translate(70 140)"><path d="M0 0 h80 l-6 70 h-68z" fill="#f6ece1"/><rect x="10" y="20" width="60" height="24" rx="4" fill="#3a2316"/><text x="40" y="37" font-size="13" fill="#f6ece1" text-anchor="middle" font-family="IBM Plex Sans Arabic,Tahoma">قهوة</text></g>
-    <g transform="translate(250 150)" fill="#5a3825"><ellipse cx="20" cy="20" rx="18" ry="11"/><ellipse cx="54" cy="16" rx="18" ry="11"/><ellipse cx="38" cy="38" rx="18" ry="11"/><ellipse cx="74" cy="40" rx="18" ry="11"/></g>
-   </svg>
+   <img class="shot" src="img/p12.jpg" alt="صندوق هدية فيه دلة وفناجين وقهوة وتمر" loading="lazy">
   </div>
  </section>
 
@@ -468,18 +396,18 @@ const CATS=[
  {id:'spice',n:'هيل وبهارات',ic:'jar'},
  {id:'gift',n:'هدايا',ic:'gift'}];
 const P=[
- {id:1,c:'saudi',n:'قهوة سعودية خولاني بالهيل',p:58,o:72,r:4.8,rc:214,s:980,k:'bag',col:'#3a2316',lab:'#d9a21b',d:'بن خولاني يمني محمّص تحميص أشقر، مخلوط بهيل مطحون وزعفران خفيف. جاهزة للتحضير في الدلة.',tag:'sale',w:1},
- {id:2,c:'saudi',n:'قهوة شقراء نجدية',p:49,r:4.6,rc:131,s:720,k:'bag',col:'#7a4a2c',lab:'#f6ece1',d:'تحميص فاتح جداً على الطريقة النجدية، طعم خفيف ونكهة هيل واضحة.',w:1},
- {id:3,c:'spec',n:'إثيوبيا يرقاتشيفي — V60',p:68,r:4.9,rc:88,s:540,k:'bag',col:'#2f7a4d',lab:'#f6ece1',d:'إيحاءات الياسمين والليمون والعسل. تحميص فاتح مناسب للتقطير.',tag:'new',w:1},
- {id:4,c:'spec',n:'كولومبيا هويلا — إسبريسو',p:64,o:75,r:4.7,rc:102,s:610,k:'bag',col:'#1f1a17',lab:'#d9a21b',d:'شوكولاتة وكراميل وتوت أحمر، تحميص متوسط للإسبريسو والحليب.',tag:'sale',w:1},
- {id:5,c:'dates',n:'تمر سكري مفتل — القصيم',p:85,r:4.9,rc:356,s:1200,k:'box',col:'#5a3825',lab:'#d9a21b',d:'سكري مفتل درجة أولى من مزارع القصيم، معبأ في علبة كرتون فاخرة.',w:1},
- {id:6,c:'dates',n:'تمر عجوة المدينة',p:120,o:140,r:4.8,rc:190,s:860,k:'box',col:'#22160f',lab:'#e9c46a',d:'عجوة المدينة المنورة، حبة متوسطة لينة، علبة 1 كجم.',tag:'sale',w:1},
- {id:7,c:'dates',n:'تمر خلاص الأحساء',p:65,r:4.5,rc:77,s:430,k:'box',col:'#8a5a2b',lab:'#f6ece1',d:'خلاص الأحساء الذهبي بطعم الكراميل، مناسب مع القهوة.',w:1},
- {id:8,c:'tools',n:'دلة نحاسية مذهبة',p:189,r:4.7,rc:64,s:210,k:'dallah',col:'#d9a21b',d:'دلة نحاس مطلية بلون ذهبي، سعة 1 لتر، مقبض معزول.',tag:'new'},
- {id:9,c:'tools',n:'طقم فناجين بالنقش الأخضر (12)',p:95,o:120,r:4.6,rc:58,s:330,k:'cups',col:'#2f7a4d',d:'12 فنجان بورسلان أبيض بحافة خضراء ونقش ذهبي.',tag:'sale'},
+ {id:1,img:'img/p1.jpg',c:'saudi',n:'قهوة سعودية خولاني بالهيل',p:58,o:72,r:4.8,rc:214,s:980,k:'bag',col:'#3a2316',lab:'#d9a21b',d:'بن خولاني يمني محمّص تحميص أشقر، مخلوط بهيل مطحون وزعفران خفيف. جاهزة للتحضير في الدلة.',tag:'sale',w:1},
+ {id:2,img:'img/p2.jpg',c:'saudi',n:'قهوة شقراء نجدية',p:49,r:4.6,rc:131,s:720,k:'bag',col:'#7a4a2c',lab:'#f6ece1',d:'تحميص فاتح جداً على الطريقة النجدية، طعم خفيف ونكهة هيل واضحة.',w:1},
+ {id:3,img:'img/p3.jpg',c:'spec',n:'إثيوبيا يرقاتشيفي — V60',p:68,r:4.9,rc:88,s:540,k:'bag',col:'#2f7a4d',lab:'#f6ece1',d:'إيحاءات الياسمين والليمون والعسل. تحميص فاتح مناسب للتقطير.',tag:'new',w:1},
+ {id:4,img:'img/p4.jpg',c:'spec',n:'كولومبيا هويلا — إسبريسو',p:64,o:75,r:4.7,rc:102,s:610,k:'bag',col:'#1f1a17',lab:'#d9a21b',d:'شوكولاتة وكراميل وتوت أحمر، تحميص متوسط للإسبريسو والحليب.',tag:'sale',w:1},
+ {id:5,img:'img/p5.jpg',c:'dates',n:'تمر سكري مفتل — القصيم',p:85,r:4.9,rc:356,s:1200,k:'box',col:'#5a3825',lab:'#d9a21b',d:'سكري مفتل درجة أولى من مزارع القصيم، معبأ في علبة كرتون فاخرة.',w:1},
+ {id:6,img:'img/p6.jpg',c:'dates',n:'تمر عجوة المدينة',p:120,o:140,r:4.8,rc:190,s:860,k:'box',col:'#22160f',lab:'#e9c46a',d:'عجوة المدينة المنورة، حبة متوسطة لينة، علبة 1 كجم.',tag:'sale',w:1},
+ {id:7,img:'img/p7.jpg',c:'dates',n:'تمر خلاص الأحساء',p:65,r:4.5,rc:77,s:430,k:'box',col:'#8a5a2b',lab:'#f6ece1',d:'خلاص الأحساء الذهبي بطعم الكراميل، مناسب مع القهوة.',w:1},
+ {id:8,img:'img/p8.jpg',c:'tools',n:'دلة نحاسية مذهبة',p:189,r:4.7,rc:64,s:210,k:'dallah',col:'#d9a21b',d:'دلة نحاس مطلية بلون ذهبي، سعة 1 لتر، مقبض معزول.',tag:'new'},
+ {id:9,img:'img/p9.jpg',c:'tools',n:'طقم فناجين بالنقش الأخضر (12)',p:95,o:120,r:4.6,rc:58,s:330,k:'cups',col:'#2f7a4d',d:'12 فنجان بورسلان أبيض بحافة خضراء ونقش ذهبي.',tag:'sale'},
  {id:10,c:'spice',n:'هيل أخضر حب — درجة أولى',p:42,r:4.8,rc:240,s:900,k:'jar',col:'#45a46b',d:'هيل غواتيمالي حب كامل أخضر، 250 جرام.',w:1},
  {id:11,c:'spice',n:'زعفران إيراني نقي — 5 جم',p:55,r:4.7,rc:96,s:380,k:'jar',col:'#c0392b',d:'شعيرات زعفران حمراء نقية بدون قطع صفراء.',out:1},
- {id:12,c:'gift',n:'صندوق هدية القهوة والتمر',p:249,r:4.9,rc:41,s:150,k:'gift',col:'#3a2316',d:'دلة صغيرة، 4 فناجين، 250 جم قهوة سعودية، و500 جم تمر سكري في صندوق خشبي.',tag:'new'}];
+ {id:12,img:'img/p12.jpg',c:'gift',n:'صندوق هدية القهوة والتمر',p:249,r:4.9,rc:41,s:150,k:'gift',col:'#3a2316',d:'دلة صغيرة، 4 فناجين، 250 جم قهوة سعودية، و500 جم تمر سكري في صندوق خشبي.',tag:'new'}];
 const W=[{n:'250 جم',m:1},{n:'500 جم',m:1.9},{n:'1 كجم',m:3.6}];
 const COUP={HAIL10:.10};
 const FREE=200,SHIPC=[{id:'std',n:'شحن عادي',d:'3 إلى 5 أيام عمل',p:25},{id:'exp',n:'شحن سريع',d:'1 إلى 2 يوم عمل',p:39},{id:'pick',n:'استلام من الفرع',d:'الرياض، حي الملقا',p:0}];
@@ -503,7 +431,9 @@ function art(k,col,lab,id){
  if(k==='jar')return `<svg viewBox="0 0 200 200">${base}<rect x="58" y="62" width="84" height="110" rx="16" fill="#e9eef0" opacity=".7"/><rect x="62" y="80" width="76" height="88" rx="12" fill="${col}"/>${Array.from({length:14},(_,i)=>`<ellipse cx="${72+(i*17)%60}" cy="${92+Math.floor(i/4)*20}" rx="7" ry="4" fill="#fff" opacity=".22" transform="rotate(${i*40} ${72+(i*17)%60} ${92+Math.floor(i/4)*20})"/>`).join('')}<rect x="54" y="46" width="92" height="20" rx="6" fill="#3a2316"/><rect x="74" y="108" width="52" height="30" rx="5" fill="#fbf6ef"/><path d="M86 123h28" stroke="#3a2316" stroke-width="3"/><rect x="66" y="70" width="10" height="90" rx="5" fill="#fff" opacity=".35"/></svg>`;
  return `<svg viewBox="0 0 200 200">${base}<rect x="36" y="82" width="128" height="90" rx="8" fill="${col}"/><rect x="120" y="82" width="44" height="90" fill="#000" opacity=".15"/><rect x="30" y="68" width="140" height="22" rx="6" fill="#5a3825"/><rect x="92" y="68" width="16" height="104" fill="#d9a21b"/><path d="M100 68 Q74 30 56 46 Q50 64 100 68 Q126 30 144 46 Q150 64 100 68Z" fill="#e9c46a"/></svg>`;
 }
-const icon=k=>({dallah:art('dallah','#d9a21b','',  'i1'),bag:art('bag','#2f7a4d','#f6ece1','i2'),dates:art('box','#5a3825','#d9a21b','i3'),cups:art('cups','#2f7a4d','','i4'),jar:art('jar','#45a46b','','i5'),gift:art('gift','#3a2316','','i6')}[k]);
+const pic=(p,id)=>p.img?`<img class="ph" src="${p.img}" alt="${esc(p.n)}" loading="lazy" width="640" height="640">`:art(p.k,p.col,p.lab,id);
+const CIMG={dallah:'img/p8.jpg',bag:'img/p3.jpg',dates:'img/p5.jpg',cups:'img/p9.jpg',gift:'img/p12.jpg'};
+const icon=k=>CIMG[k]?`<img class="ph" src="${CIMG[k]}" alt="" loading="lazy">`:({dallah:art('dallah','#d9a21b','',  'i1'),bag:art('bag','#2f7a4d','#f6ece1','i2'),dates:art('box','#5a3825','#d9a21b','i3'),cups:art('cups','#2f7a4d','','i4'),jar:art('jar','#45a46b','','i5'),gift:art('gift','#3a2316','','i6')}[k]);
 
 const prod=id=>P.find(p=>p.id===id);
 const catName=id=>CATS.find(c=>c.id===id)?.n||'';
@@ -528,7 +458,7 @@ function render(){
  $('#grid').innerHTML=list.length?list.map(p=>`<article class="card">
   ${p.out?'<span class="badge" style="background:#6f6158">نفدت الكمية</span>':p.tag==='sale'?`<span class="badge">خصم ${disc(p)}%</span>`:p.tag==='new'?'<span class="badge new">جديد</span>':''}
   <button class="fav ${fav.includes(p.id)?'on':''}" data-fav="${p.id}" aria-label="أضف للمفضلة" aria-pressed="${fav.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg></button>
-  <button class="pic" data-view="${p.id}" aria-label="عرض ${esc(p.n)}">${art(p.k,p.col,p.lab,'c'+p.id)}</button>
+  <button class="pic" data-view="${p.id}" aria-label="عرض ${esc(p.n)}">${pic(p,'c'+p.id)}</button>
   <div class="body"><span class="cat">${catName(p.c)}</span><h3><button data-view="${p.id}">${esc(p.n)}</button></h3>
   <div class="stars" aria-label="التقييم ${p.r} من 5">${stars(p.r)}<small>(${p.rc})</small></div>
   <div class="price"><b>${fmt(p.p)}</b>${p.o?`<s>${fmt(p.o)}</s>`:''}</div>
@@ -563,7 +493,7 @@ function drawCart(){
   $('#cfoot').innerHTML='';$('#cfoot').hidden=true;return;
  }
  $('#cfoot').hidden=false;
- $('#lines').innerHTML=cart.map((l,i)=>{const p=prod(l.id);return `<div class="line"><div class="th">${art(p.k,p.col,p.lab,'l'+i)}</div><div><h4>${esc(p.n)}</h4><small>${l.w!=null?W[l.w].n+' · ':''}${fmt(linePrice(l))}</small><br><div class="qty"><button data-inc="${i}" aria-label="زيادة الكمية">+</button><span>${l.q}</span><button data-dec="${i}" aria-label="إنقاص الكمية">−</button></div></div><div style="text-align:end"><b>${fmt(linePrice(l)*l.q)}</b><br><button class="rm" data-rm="${i}">حذف</button></div></div>`}).join('');
+ $('#lines').innerHTML=cart.map((l,i)=>{const p=prod(l.id);return `<div class="line"><div class="th">${pic(p,'l'+i)}</div><div><h4>${esc(p.n)}</h4><small>${l.w!=null?W[l.w].n+' · ':''}${fmt(linePrice(l))}</small><br><div class="qty"><button data-inc="${i}" aria-label="زيادة الكمية">+</button><span>${l.q}</span><button data-dec="${i}" aria-label="إنقاص الكمية">−</button></div></div><div style="text-align:end"><b>${fmt(linePrice(l)*l.q)}</b><br><button class="rm" data-rm="${i}">حذف</button></div></div>`}).join('');
  const left=FREE-t.after;
  $('#cfoot').innerHTML=`<div class="ship">${left>0?`باقي <b>${fmt(left)}</b> وتحصل على شحن مجاني`:'<b style="color:var(--green)">مبروك! طلبك مؤهل للشحن المجاني</b>'}<div class="bar"><i style="width:${Math.min(100,t.after/FREE*100)}%"></i></div></div>
  <form class="coupon" id="cform"><input id="ccode" placeholder="كود الخصم" aria-label="كود الخصم" value="${esc(coupon)}"><button type="submit">${coupon?'إزالة':'تطبيق'}</button></form>
@@ -584,7 +514,7 @@ function view(id){
  const p=prod(id);let w=0,qn=1;
  const price=()=>p.p*(p.w?W[w].m:1);
  const old=()=>p.o?p.o*(p.w?W[w].m:1):0;
- $('#pbox').innerHTML=`<button class="x" data-close aria-label="إغلاق">×</button><div class="pv"><div class="pic">${art(p.k,p.col,p.lab,'v'+p.id)}</div><div class="info">
+ $('#pbox').innerHTML=`<button class="x" data-close aria-label="إغلاق">×</button><div class="pv"><div class="pic">${pic(p,'v'+p.id)}</div><div class="info">
   <span style="color:var(--mute);font-size:14px">${catName(p.c)}</span><h2>${esc(p.n)}</h2>
   <div class="stars">${stars(p.r)}<small>${p.r} · ${p.rc} تقييم</small></div>
   <div class="price"><b id="vp" style="font-size:24px"></b><s id="vo"></s></div>
