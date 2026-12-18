@@ -14,9 +14,9 @@ html,body{height:100%;background:#05080c;overflow:hidden;font-family:"Cairo",sys
 #stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
 .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.45) 100%)}
 #sub{position:absolute;left:5cqw;right:5cqw;bottom:9cqh;display:flex;justify-content:center;pointer-events:none}
-#subBox{background:rgba(8,14,22,.48);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.14);
-  border-radius:4.5cqw;padding:2.6cqw 4.5cqw 3.2cqw;font-weight:900;font-size:6.1cqw;line-height:1.55;text-align:center;
-  text-shadow:0 .4cqw 1.2cqw rgba(0,0,0,.6);opacity:0;transform:translateY(2cqh) scale(.97);transition:none;max-width:100%}
+#subBox{padding:0 2cqw;font-weight:900;font-size:6.6cqw;line-height:1.5;text-align:center;
+  -webkit-text-stroke:.55cqw rgba(0,0,0,.85);paint-order:stroke fill;
+  text-shadow:0 0 1.2cqw rgba(0,0,0,.9),0 .5cqw 1.6cqw rgba(0,0,0,.75);opacity:0;transform:translateY(2cqh) scale(.97);transition:none;max-width:100%}
 #subBox .bad{color:#ff4a3d}
 #subBox .good{color:#3ee07a}
 #stat{position:absolute;top:8cqh;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:1.5cqh;pointer-events:none}
