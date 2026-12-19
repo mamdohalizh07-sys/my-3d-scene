@@ -33,18 +33,46 @@ def load_addon():
     return mod
 
 
+def enable_libraries(addon, names):
+    """The add-on reads its switches from Blender preferences, which do not exist
+    headless (every switch then reads as off). Override the switches we want on."""
+    overrides = {f"use_{n}": True for n in names}
+    original = addon.addon_setting
+
+    def addon_setting(name, default=None):
+        if name in overrides:
+            return overrides[name]
+        return original(name, default)
+
+    addon.addon_setting = addon_setting
+    print("libraries on:", ", ".join(names) or "none", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="localhost")
     ap.add_argument("--port", type=int, default=int(os.environ.get("BLENDER_PORT", 9876)))
     ap.add_argument("--blend", default=None, help="optional .blend to open")
     ap.add_argument("--poll", type=float, default=0.02)
+    ap.add_argument("--libraries", default="polyhaven",
+                    help="comma list of asset libraries to switch on (polyhaven needs no key; "
+                         "sketchfab / polypizza also need their API keys)")
     args = ap.parse_args()
 
     if args.blend:
         bpy.ops.wm.open_mainfile(filepath=args.blend)
 
+    # Background mode never starts the GPU module, so the add-on's `look` tool fails in
+    # viewport/material shading. Mesa (llvmpipe, Vulkan/EGL) can start it headless.
+    try:
+        import gpu
+        gpu.init()
+        print("gpu:", gpu.platform.renderer_get(), gpu.platform.backend_type_get(), flush=True)
+    except Exception as e:  # rendered (Cycles) looks still work without it
+        print("gpu module unavailable:", e, flush=True)
+
     addon = load_addon()
+    enable_libraries(addon, [x.strip() for x in args.libraries.split(",") if x.strip()])
 
     srv = addon.BlenderMCPServer(host=args.host, port=args.port)
     # Re-implementation of BlenderMCPServer.start() without the GUI-only

@@ -96,9 +96,30 @@ def _record(path: Path, info: dict):
 
 
 def is_valid_glb(path: Path):
+    """Magic, declared length == file size, and a complete JSON(+BIN) chunk layout."""
+    import struct
     try:
+        path = Path(path)
+        size = path.stat().st_size
         with open(path, "rb") as f:
-            return f.read(4) == b"glTF" and path.stat().st_size > 200
+            head = f.read(12)
+            if len(head) < 12 or size < 200:
+                return False
+            magic, _ver, length = struct.unpack("<4sII", head)
+            if magic != b"glTF" or length != size:
+                return False
+            off, first = 12, True
+            while off < size:
+                f.seek(off)
+                ch = f.read(8)
+                if len(ch) < 8:
+                    return False
+                clen, ctype = struct.unpack("<I4s", ch)
+                if first and ctype != b"JSON":
+                    return False
+                first = False
+                off += 8 + clen
+            return off == size
     except OSError:
         return False
 
