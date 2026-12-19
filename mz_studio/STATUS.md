@@ -59,12 +59,15 @@
 
 | الخادم | الحالة |
 |---|---|
-| **mz-studio** (`mcp/mz_studio_server.py`) | ✅ مختبر عبر عميل MCP حقيقي على stdio: 6 أدوات، plan_video وsearch_models وlist_projects |
-| **blender** (ahujasid/mcp-for-blender v2.0.0، الأكثر استخداماً) | ⚠️ الخادم (`uvx`) يعمل والـ add-on مثبت عند commit `4cae3ff`. الـ add-on يرفض العمل في وضع background، فكتبتُ `mcp/blender_headless_host.py` الذي يشغّل الـ add-on داخل bpy ويدير طابور أوامره بدون مؤقتات GUI. **تشغيل المضيف واختبار المنفذ 9876 لم يكتمل بعد**: نظام الأذونات في هذه الجلسة أوقف أمر التشغيل |
+| **mz-studio** (`mcp/mz_studio_server.py`) | ✅ مختبر عبر عميل MCP على stdio، ومتصل فعلياً بـ Claude Code من `.mcp.json` (نُفّذت أداة plan_video من داخل Claude Code) |
+| **blender** (ahujasid/mcp-for-blender v2.0.0، الأكثر استخداماً) | ⚠️ الخادم (`uvx`) يعمل والـ add-on مثبت عند commit `4cae3ff`. الـ add-on يرفض العمل في وضع background، فكتبتُ `mcp/blender_headless_host.py` الذي يشغّل الـ add-on داخل bpy ويدير طابور أوامره بدون مؤقتات GUI. الخادم متصل بـ Claude Code ويعرض أدواته (get_addon_status وexecute_blender_code وغيرهما)، لكن نداءه أعاد «Could not connect to Blender at localhost:9876» لأن المضيف لم يُشغَّل: نظام الأذونات في هذه الجلسة أوقف أمر تشغيله. **لم يُختبر الاتصال الكامل بعد** |
 
 كلا الخادمين معرّفان في `.mcp.json` بجذر المستودع. خادم Blender Lab الرسمي يتطلب Blender بواجهة رسومية، لذلك لم يُعتمد.
 
 ## ما أحتاجه منك (اختياري)
+
+المضيفات `api.poly.pizza` و`poly.pizza` و`static.poly.pizza` و`api.sketchfab.com` أُضيفت إلى شبكة البيئة بموافقتك، وحُفظ `setup.sh` كسكربت إعداد للبيئة (جُرّب في هذه الجلسة: 15/15 نجاح، ولم يُجرَّب بعد في حاوية جديدة). يبقى المطلوب المفتاحان فقط:
+
 
 1. **Poly Pizza**: مفتاح API مجاني من poly.pizza (متغير `POLYPIZZA_API_KEY`)، والسماح للمضيفَين `api.poly.pizza` و`static.poly.pizza` في إعدادات شبكة البيئة.
 2. **Sketchfab**: توكن API من حساب مجاني (متغير `SKETCHFAB_API_TOKEN`)، والسماح للمضيف `api.sketchfab.com`.
