@@ -72,7 +72,7 @@ mz_studio/.venv/bin/python mz_studio/mz.py ui --port 7860
 
 * **mz-studio**: أدوات `plan_video` و`make_video` و`project_status` و`list_projects` و`search_models` و`fetch_model`.
 * **blender**: خادم [mcp-for-blender](https://github.com/ahujasid/mcp-for-blender) الأشهر للتحكم المباشر في Blender.
-  يحتاج Blender يعمل ويستمع على المنفذ 9876. شغّله بدون شاشة عبر:
+  يحتاج Blender يعمل ويستمع على المنفذ 9876. شغّله بدون شاشة عبر الأمر التالي (يبدأ الاستماع بعد نحو 10 ثوانٍ):
 
 ```bash
 mz_studio/.venv/bin/python mz_studio/mcp/blender_headless_host.py --blend outputs/<project>/scenes/scene_01.blend

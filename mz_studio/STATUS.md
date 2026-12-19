@@ -22,7 +22,7 @@
 | 2 | اكتشاف الأدوات | ✅ | ffmpeg كان مثبتاً، الباقي ثُبّت |
 | 3 | تجهيز Linux | ✅ | `setup.sh` يثبّت كل شيء (apt + uv + npm + أصوات + add-on)، قابل للإعادة |
 | 4 | Blender Headless | ✅ | تصيير Cycles، استيراد/تصدير glTF، حفظ blend، كلها مختبرة |
-| 5 | Blender MCP | ⚠️ جزئي | انظر قسم MCP أدناه |
+| 5 | Blender MCP | ✅ | mcp-for-blender متصل بـ Claude Code عبر مضيف headless؛ انظر قسم MCP |
 | 6 | مكتبات المجسمات | ✅ Poly Haven وObjaverse · ⛔ Poly Pizza وSketchfab | انظر «ما أحتاجه منك» |
 | 7 | بحث وتنزيل GLB تلقائي | ✅ | محلي ← cache ← Poly Haven ← Objaverse ← Poly Pizza ← Sketchfab ← إجرائي؛ يسجّل الترخيص لكل ملف |
 | 8 | بديل عند عدم التوفر | ✅ | 40 مولداً إجرائياً في Blender (سيارة، شاحنة، سفينة، مسجد، نخلة، روبوت...)، مع شكل عام لأي شيء مجهول |
@@ -60,7 +60,7 @@
 | الخادم | الحالة |
 |---|---|
 | **mz-studio** (`mcp/mz_studio_server.py`) | ✅ مختبر عبر عميل MCP على stdio، ومتصل فعلياً بـ Claude Code من `.mcp.json` (نُفّذت أداة plan_video من داخل Claude Code) |
-| **blender** (ahujasid/mcp-for-blender v2.0.0، الأكثر استخداماً) | ⚠️ الخادم (`uvx`) يعمل والـ add-on مثبت عند commit `4cae3ff`. الـ add-on يرفض العمل في وضع background، فكتبتُ `mcp/blender_headless_host.py` الذي يشغّل الـ add-on داخل bpy ويدير طابور أوامره بدون مؤقتات GUI. الخادم متصل بـ Claude Code ويعرض أدواته (get_addon_status وexecute_blender_code وغيرهما)، لكن نداءه أعاد «Could not connect to Blender at localhost:9876» لأن المضيف لم يُشغَّل: نظام الأذونات في هذه الجلسة أوقف أمر تشغيله. **لم يُختبر الاتصال الكامل بعد** |
+| **blender** (ahujasid/mcp-for-blender v2.0.0، الأكثر استخداماً) | ✅ الـ add-on يرفض العمل في وضع background، فكتبتُ `mcp/blender_headless_host.py` الذي يشغّله داخل bpy ويدير طابور أوامره. مختبر من داخل Claude Code: `get_addon_status` (بروتوكول 22 مطابق، Blender 5.3.1، القياس عن بُعد معطّل)، و`get_scene_info`، و`execute_blender_code` فتح ملف blend من الـ pipeline (241 كائناً) وصيّر منه إطاراً 9:16. يحتاج المضيف نحو 10 ثوانٍ ليبدأ الاستماع على المنفذ 9876 |
 
 كلا الخادمين معرّفان في `.mcp.json` بجذر المستودع. خادم Blender Lab الرسمي يتطلب Blender بواجهة رسومية، لذلك لم يُعتمد.
 
