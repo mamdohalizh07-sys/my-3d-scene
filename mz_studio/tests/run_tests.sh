@@ -28,6 +28,7 @@ check "Objaverse (Hugging Face) index"  $PY -c "from core import assets; r=asset
 check "Draco GLB decoder (node)"        bash -c "node -e \"import('@gltf-transform/core').then(()=>console.log('ok'))\" --prefix tools 2>/dev/null || (cd tools && node -e \"import('@gltf-transform/core').then(()=>console.log('ok'))\")"
 check "Asset fallback (unknown object)" $PY -c "from core import assets; p,i=assets.fetch('xyzunknownthing'); assert i['source']=='procedural' and p.exists()"
 check "MZ MCP server (stdio)"           $PY tests/mcp_client_test.py
+check "Web UI (pages, plan, queue, cancel, delete)" $PY tests/web_ui_test.py
 check "Blender MCP add-on present"      test -s mcp/vendor/blender_mcp_addon.py
 
 if [ "$1" != "--quick" ]; then

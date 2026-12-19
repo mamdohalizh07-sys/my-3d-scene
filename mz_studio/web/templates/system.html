@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}حالة النظام · MZ AI 3D STUDIO{% endblock %}
+{% block body %}
+<h1>حالة النظام</h1>
+<p class="muted">فحص حي للأدوات التي يعتمد عليها الإنتاج (يُحدَّث كل دقيقة).</p>
+
+<section class="panel">
+  <h2>الأدوات</h2>
+  <table>
+    <tr><th>الأداة</th><th>الحالة</th></tr>
+    <tr><td>Blender (bpy)</td><td class="ltr">{{ s.blender }}</td></tr>
+    <tr><td>FFmpeg</td><td class="ltr">{{ s.ffmpeg[:80] }}</td></tr>
+    <tr><td>أصوات Piper</td><td class="ltr">{{ s.voices|join(', ') or '—' }}</td></tr>
+    <tr><td>GPU</td><td>{% if s.gpu_ok %}<span class="ltr">{{ s.gpu }}</span>{% else %}<span class="badge cancelled">غير متوفر</span> <span class="muted small">التصيير على المعالج (CPU)</span>{% endif %}</td></tr>
+    <tr><td>المساحة الحرة</td><td>{{ s.disk_free_gb }} GB</td></tr>
+    <tr><td>الطابور</td><td>{% if current %}يعمل الآن: <a class="ltr" href="/p/{{ current }}">{{ current }}</a>{% else %}لا يوجد عمل جارٍ{% endif %} · في الانتظار: {{ queued }}</td></tr>
+  </table>
+</section>
+
+<section class="panel">
+  <h2>مصادر المجسمات</h2>
+  <table>
+    <tr><th>المصدر</th><th>الحالة</th><th>ملاحظة</th></tr>
+    {% for src in s.sources %}
+    <tr><td class="ltr">{{ src.name }}</td>
+      <td>{% if src.ok %}<span class="badge done">متاح</span>{% else %}<span class="badge cancelled">غير مفعّل</span>{% endif %}</td>
+      <td class="muted">{% if src.name == 'polypizza' and not src.ok %}يحتاج المتغير <span class="ltr">POLYPIZZA_API_KEY</span>{% elif src.name == 'sketchfab' and not src.ok %}يحتاج المتغير <span class="ltr">SKETCHFAB_API_TOKEN</span>{% elif src.name == 'objaverse' %}مجسمات Sketchfab بتراخيص CC عبر Hugging Face{% elif src.name == 'polyhaven' %}CC0، بلا مفتاح{% elif src.name == 'procedural' %}احتياطي دائم{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="panel">
+  <h2>إعدادات الجودة</h2>
+  <table>
+    <tr><th>الجودة</th><th>دقة التصيير</th><th>إطارات/ث</th><th>العينات</th></tr>
+    {% for k, q in s.qualities.items() %}
+    <tr><td>{{ {'preview':'سريع','standard':'متوسط','final':'نهائي'}.get(k, k) }}</td>
+      <td class="ltr">{{ q.w }}×{{ q.h }}</td><td>{{ q.fps }}</td><td>{{ q.samples }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted small" style="margin-top:var(--s3)">الفيديو الناتج دائماً ⁦1080×1920⁩. التفاصيل الكاملة في ملف STATUS.md.</p>
+</section>
+{% endblock %}

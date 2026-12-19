@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}المشاريع · MZ AI 3D STUDIO{% endblock %}
+{% block head %}
+<style>
+  .gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--s4); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; display:flex; flex-direction:column; }
+  .card a.cover { display:block; }
+  .card .phone { border:0; border-radius:0; }
+  .card .ph { display:grid; place-items:center; color:var(--muted); font-size:13px; }
+  .card .body { padding:var(--s3); display:flex; flex-direction:column; gap:6px; flex:1; }
+  .card .t { color:var(--text); text-decoration:none; font-weight:700; font-size:14px; line-height:1.45; }
+  .card .meta { display:flex; gap:var(--s2); align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .card .acts { display:flex; gap:var(--s2); margin-top:auto; padding-top:6px; }
+  .toolbar { display:flex; gap:var(--s3); align-items:center; flex-wrap:wrap; margin-bottom:var(--s5); }
+  .toolbar h1 { margin:0; }
+  .toolbar input { max-width:320px; margin-inline-start:auto; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="toolbar">
+  <h1>المشاريع</h1>
+  <span class="muted">{{ projects|length }} مشروع</span>
+  <input type="search" id="filter" placeholder="ابحث بالعنوان" aria-label="ابحث في المشاريع">
+</div>
+{% if projects %}
+<div class="gallery" id="gallery">
+  {% for p in projects %}
+  <div class="card" data-title="{{ p.title|lower }}">
+    <a class="cover" href="/p/{{ p.id }}" tabindex="-1" aria-hidden="true">
+      {% if p.thumb %}<img class="phone" src="/files/{{ p.id }}/{{ p.thumb }}" alt="" loading="lazy">
+      {% else %}<div class="phone ph">بلا معاينة</div>{% endif %}
+    </a>
+    <div class="body">
+      <a class="t" href="/p/{{ p.id }}">{{ p.title[:70] }}</a>
+      <div class="meta"><span class="badge {{ p.state }}">{{ p.state_label }}{% if p.state == 'running' %} {{ ((p.progress or 0)*100)|int }}%{% endif %}</span>
+        <span>{{ p.quality }}</span><span class="ltr">{{ p.when }}</span></div>
+      <div class="acts">
+        <a class="btn ghost sm" href="/p/{{ p.id }}">فتح</a>
+        {% if p.has_video %}<a class="btn sm" href="/files/{{ p.id }}/final.mp4?dl=1">تنزيل</a>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<p class="empty" id="noMatch" hidden>لا توجد مشاريع بهذا العنوان.</p>
+{% else %}
+<div class="panel empty">
+  <p>لا توجد مشاريع بعد.</p>
+  <a class="btn" href="/">أنشئ أول فيديو</a>
+</div>
+{% endif %}
+<script>
+const f = document.getElementById('filter');
+if (f) f.oninput = () => {
+  const q = f.value.trim().toLowerCase(); let n = 0;
+  document.querySelectorAll('.card').forEach(c => { const ok = !q || c.dataset.title.includes(q); c.hidden = !ok; n += ok; });
+  const nm = document.getElementById('noMatch'); if (nm) nm.hidden = n > 0;
+};
+</script>
+{% endblock %}

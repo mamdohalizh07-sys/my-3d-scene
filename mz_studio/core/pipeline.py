@@ -50,6 +50,10 @@ HDRI = {  # Poly Haven HDRI selection: pure skies for outdoor scenes (our ground
 }
 
 
+class Cancelled(Exception):
+    """Raised when the user asked to stop the project (a `cancel` file in its folder)."""
+
+
 class Project:
     def __init__(self, text, quality="preview", name=None, voice=True, music=True, subtitles=True,
                  keep_frames=False, allow_download=True, max_scenes=8, preview_only=False):
@@ -71,7 +75,12 @@ class Project:
         self.credits = {}
 
     # ------------------------------------------------------------------ status
-    def update(self, step=None, progress=None, msg=None, **extra):
+    def cancel_requested(self):
+        return (self.dir / "cancel").exists()
+
+    def update(self, step=None, progress=None, msg=None, check=True, **extra):
+        if check and self.status.get("state") == "running" and self.cancel_requested():
+            raise Cancelled()
         if step:
             self.status["step"] = step
         if progress is not None:
@@ -116,8 +125,12 @@ class Project:
     def run(self):
         try:
             self._run()
+        except Cancelled:
+            (self.dir / "cancel").unlink(missing_ok=True)
+            self.update(msg="Cancelled by the user", state="cancelled", check=False,
+                        outputs=self.list_outputs())
         except Exception as e:
-            self.update(msg="ERROR: " + repr(e), state="error", error=traceback.format_exc())
+            self.update(msg="ERROR: " + repr(e), state="error", error=traceback.format_exc(), check=False)
             raise
         return self
 
@@ -236,6 +249,10 @@ class Project:
                                     stdout=lf, stderr=subprocess.STDOUT)
             while proc.poll() is None:
                 time.sleep(2)
+                if self.cancel_requested():
+                    proc.kill()
+                    proc.wait()
+                    raise Cancelled()
                 done = len(list(Path(spec["frames_dir"]).glob("f_*.png"))) if Path(spec["frames_dir"]).exists() else 0
                 self.update(progress=base + span * min(1.0, done / max(1, frames_total)),
                             render_frames=f"scene {sid}: {done}/{frames_total}")

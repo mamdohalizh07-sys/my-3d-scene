@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}مكتبة المجسمات · MZ AI 3D STUDIO{% endblock %}
+{% block head %}
+<style>
+  .searchrow { display:flex; gap:var(--s3); flex-wrap:wrap; }
+  .searchrow input { flex:1 1 280px; }
+  .srcs { display:flex; gap:var(--s2); flex-wrap:wrap; margin-top:var(--s3); }
+  .concepts { max-height:220px; overflow:auto; }
+  .chip.c { cursor:pointer; padding:4px 12px; }
+  .chip.c:hover { border-color:var(--accent); }
+  .res { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:var(--s4); }
+  .src { background:var(--panel2); border:1px solid var(--line2); border-radius:var(--r); padding:var(--s4); }
+  .src h3 { display:flex; gap:var(--s2); align-items:center; }
+  .src ul { list-style:none; padding:0; margin:0; }
+  .src li { padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .src li:last-child { border-bottom:0; }
+  .src li .ttl { direction:ltr; unicode-bidi:isolate; display:block; }
+</style>
+{% endblock %}
+{% block body %}
+<h1>مكتبة المجسمات</h1>
+<p class="muted">ابحث في كل المصادر دون تنزيل. أثناء الإنتاج يختار النظام أول نتيجة مناسبة تلقائياً، وإن لم يجد شيئاً يبني مجسماً إجرائياً.</p>
+
+<section class="panel">
+  <form class="searchrow" id="sf">
+    <label for="q" class="ltr" hidden>بحث</label>
+    <input type="search" id="q" placeholder="مثال: جمل، bicycle، سفينة" aria-label="اسم المجسم بالعربية أو الإنجليزية" required>
+    <button class="btn" type="submit" id="sbtn">بحث</button>
+  </form>
+  <div class="srcs" aria-label="حالة المصادر">
+    {% for s in sources %}<span class="badge {{ 'done' if s.ok else 'cancelled' }}">{{ s.name }}{% if not s.ok %}: يحتاج مفتاحاً{% endif %}</span>{% endfor %}
+  </div>
+  <p class="muted small" id="smsg" role="status" style="margin-top:var(--s3)"></p>
+</section>
+
+<section class="panel" id="resPanel" hidden>
+  <h2 id="resTitle">النتائج</h2>
+  <div class="res" id="res"></div>
+</section>
+
+<section class="panel">
+  <h2>العناصر المعروفة ({{ concepts|length }})</h2>
+  <p class="muted small">هذه العناصر يتعرّف عليها محلل النص مباشرة. اضغط عنصراً للبحث عنه.</p>
+  <div class="chips concepts">
+    {% for c in concepts %}<button type="button" class="chip c" data-q="{{ c.id }}">{{ c.ar }} <span class="muted small ltr">{{ c.en }}</span></button>{% endfor %}
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NAMES = {local: 'ملفات المشروع', polyhaven: 'Poly Haven', objaverse: 'Objaverse (Sketchfab CC)', polypizza: 'Poly Pizza', sketchfab: 'Sketchfab', procedural: 'إجرائي (احتياطي)'};
+async function run(q) {
+  $('q').value = q; $('sbtn').disabled = true; $('smsg').textContent = 'جارٍ البحث في المصادر…';
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q)); const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    $('resPanel').hidden = false;
+    $('resTitle').textContent = `نتائج «${q}»` + (d.concept ? ` — العنصر: ${d.concept}` : ' — بحث نصي حر');
+    $('res').innerHTML = Object.entries(d.results).map(([src, items]) => {
+      let body;
+      if (typeof items === 'string') body = `<p class="muted small">${items.startsWith('unavailable') ? 'غير متاح: يحتاج مفتاح API.' : esc(items)}</p>`;
+      else if (!items.length) body = '<p class="muted small">لا نتائج في هذا المصدر.</p>';
+      else body = '<ul>' + items.map(it => `<li><span class="ttl">${esc(it.title || it.id)}</span>
+          <span class="badge">${esc(it.license || '')}</span> ${it.url ? `<a class="small" href="${esc(it.url)}" target="_blank" rel="noopener">المصدر</a>` : ''}</li>`).join('') + '</ul>';
+      return `<div class="src"><h3>${esc(NAMES[src] || src)}</h3>${body}</div>`;
+    }).join('');
+    $('smsg').textContent = '';
+  } catch (e) { $('smsg').textContent = 'تعذّر البحث: ' + e.message + '. تأكد من الاتصال ثم أعد المحاولة.'; }
+  finally { $('sbtn').disabled = false; }
+}
+$('sf').onsubmit = e => { e.preventDefault(); const q = $('q').value.trim(); if (q) run(q); };
+document.querySelectorAll('.chip.c').forEach(b => b.onclick = () => { run(b.dataset.q); window.scrollTo({top: 0}); });
+</script>
+{% endblock %}

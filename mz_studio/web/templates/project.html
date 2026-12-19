@@ -1,56 +1,172 @@
 {% extends "base.html" %}
-{% block title %}{{ pid }} · MZ AI 3D STUDIO{% endblock %}
+{% block title %}{{ script.title or pid }} · MZ AI 3D STUDIO{% endblock %}
+{% block head %}
+<style>
+  .layout { display:grid; grid-template-columns:400px minmax(0,1fr); gap:var(--s5); align-items:start; }
+  .layout > div > .panel:last-child { margin-bottom:0; }
+  .title-row { display:flex; align-items:flex-start; gap:var(--s3); flex-wrap:wrap; }
+  .title-row h1 { margin:0; flex:1 1 300px; }
+  .scenes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:var(--s3); }
+  .scn { font-size:13px; }
+  .scn .phone { margin-bottom:6px; }
+  .scn .ph { display:grid; place-items:center; color:var(--muted); }
+  .scn p { margin:4px 0 0; color:var(--muted); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .fgroup { margin-bottom:var(--s4); } .fgroup:last-child { margin-bottom:0; }
+  .fgroup h3 { font-size:14px; color:var(--muted); }
+  .flist { list-style:none; padding:0; margin:0; }
+  .flist li { display:flex; gap:var(--s3); align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .flist li a { direction:ltr; unicode-bidi:isolate; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .flist .sz { margin-inline-start:auto; color:var(--muted); font-size:13px; white-space:nowrap; }
+  .player-empty { aspect-ratio:9/16; max-width:380px; border:1px dashed var(--line2); border-radius:var(--r); display:grid; place-items:center; color:var(--muted); text-align:center; padding:var(--s4); }
+  @media (max-width:960px) { .layout { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
 {% block body %}
 <section class="panel">
-  <h1 id="title">{{ pid }}</h1>
-  <p class="muted"><span id="state">...</span> · <span id="step"></span> <span id="frames"></span></p>
-  <div class="bar" role="progressbar" aria-label="التقدم"><div id="bar"></div></div>
+  <div class="title-row">
+    <h1>{{ script.title or pid }}</h1>
+    <span class="badge" id="stateBadge">…</span>
+  </div>
+  <p class="muted small ltr" style="margin-top:6px">{{ pid }}</p>
+  <ol class="stepper" id="stepper">
+    {% for k, v in steps %}<li data-step="{{ k }}">{{ v }}</li>{% endfor %}
+  </ol>
+  <div class="bar" role="progressbar" aria-label="التقدم" aria-valuemin="0" aria-valuemax="100" id="barWrap"><div id="bar"></div></div>
+  <div class="stats">
+    <div>التقدم: <b id="pct">0%</b></div>
+    <div>المنقضي: <b id="elapsed">—</b></div>
+    <div id="etaBox" hidden>المتبقي تقريباً: <b id="eta">—</b></div>
+    <div id="framesBox" hidden>الإطارات: <b id="frames"></b></div>
+  </div>
+  <p class="muted small" id="lastMsg" style="margin-top:var(--s3)" role="status" aria-live="polite"></p>
+  <div class="notice err" id="errBox" hidden></div>
+  <div class="actions" style="margin-top:var(--s4)">
+    <form method="post" action="/p/{{ pid }}/cancel" id="cancelForm" hidden><button class="btn danger sm" type="submit">إيقاف الإنتاج</button></form>
+    <button class="btn ghost sm" type="button" id="reuseBtn" {% if not script %}hidden{% endif %}>استخدم هذه الخطة في مشروع جديد</button>
+    <form method="post" action="/p/{{ pid }}/delete" id="deleteForm" hidden><button class="btn danger sm" type="submit">حذف المشروع</button></form>
+  </div>
 </section>
-<section class="panel" id="videoPanel" hidden>
-  <h2>الفيديو النهائي</h2>
-  <video id="video" controls playsinline></video>
-  <p><a class="btn" href="/files/{{ pid }}/final.mp4?dl=1">تنزيل الفيديو</a></p>
-</section>
-<section class="panel" id="prevPanel" hidden>
-  <h2>معاينة المشاهد</h2>
-  <div class="grid" id="previews"></div>
-</section>
-<section class="panel">
-  <h2>الملفات (Blender · GLB · فيديو)</h2>
-  <ul class="files" id="files"><li class="muted">تظهر الملفات هنا عند جهوزها.</li></ul>
-</section>
-<section class="panel">
-  <h2>السجل</h2>
-  <pre id="log"></pre>
-</section>
+
+<div class="layout">
+  <div>
+    <section class="panel">
+      <h2>الفيديو النهائي</h2>
+      <div class="player-empty" id="playerEmpty">يظهر الفيديو هنا عند اكتمال التجميع.</div>
+      <video id="video" controls playsinline preload="metadata" hidden></video>
+      <div class="actions" style="margin-top:var(--s4)" id="dlBox" hidden>
+        <a class="btn" href="/files/{{ pid }}/final.mp4?dl=1">تنزيل الفيديو</a>
+      </div>
+    </section>
+  </div>
+  <div>
+    <section class="panel">
+      <h2>المشاهد</h2>
+      {% if script.scenes %}
+      <div class="scenes" id="scenes">
+        {% for s in script.scenes %}
+        <div class="scn" data-id="{{ '%02d' % s.id }}">
+          <div class="phone ph">قيد الانتظار</div>
+          <b>{{ s.id }}.</b> {{ cameras.get(s.camera, s.camera) }} · {{ envs.get(s.environment, s.environment) }} · {{ times.get(s.time, s.time) }}
+          <p>{{ s.narration }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">تظهر المشاهد بعد تحليل النص.</p>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>الملفات</h2>
+      <div id="files"><p class="muted">تظهر هنا ملفات الفيديو وBlender وGLB عند جهوزها.</p></div>
+    </section>
+    <section class="panel">
+      <details id="logDetails"><summary>السجل التقني</summary><pre id="log" style="margin-top:var(--s3)"></pre></details>
+      <details id="credBox" hidden style="margin-top:var(--s3)"><summary>مصادر المجسمات وتراخيصها</summary><pre id="credits" style="margin-top:var(--s3)"></pre></details>
+    </section>
+  </div>
+</div>
+
 <script>
 const pid = {{ pid|tojson }};
-let timer;
-async function tick() {
-  const r = await fetch('/api/status/' + pid);
-  if (!r.ok) return;
-  const d = await r.json();
-  document.getElementById('state').textContent = d.state;
-  document.getElementById('step').textContent = d.step || '';
-  document.getElementById('frames').textContent = d.render_frames || '';
-  document.getElementById('bar').style.width = Math.round((d.progress || 0) * 100) + '%';
-  document.getElementById('log').textContent = (d.log || []).join('\n') + (d.error ? '\n\n' + d.error : '');
-  const pv = document.getElementById('previews');
-  if (d.previews && d.previews.length) {
-    document.getElementById('prevPanel').hidden = false;
-    pv.innerHTML = d.previews.map(p => `<img src="/files/${pid}/${p}" alt="معاينة ${p}">`).join('');
-  }
-  const outs = Object.entries(d.outputs || {});
-  if (outs.length) {
-    document.getElementById('files').innerHTML = outs.map(([p, sz]) =>
-      `<li><a href="/files/${pid}/${p}?dl=1">${p}</a> <span class="muted">${(sz/1048576).toFixed(1)} MB</span></li>`).join('');
-  }
-  if (d.has_video && document.getElementById('videoPanel').hidden) {
-    document.getElementById('videoPanel').hidden = false;
-    document.getElementById('video').src = '/files/' + pid + '/final.mp4';
-  }
-  if (d.state === 'done' || d.state === 'error') clearInterval(timer);
+const SCRIPT = {{ script|tojson }};
+const ORDER = {{ steps|map(attribute=0)|list|tojson }};
+const GROUPS = {video: 'الفيديو', blend: 'ملفات Blender', glb: 'مجسمات GLB', audio: 'الصوت', images: 'صور المعاينة', other: 'ملفات أخرى'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(sec) {
+  if (sec == null) return '—';
+  const s = Math.round(sec);
+  if (s < 60) return `${s} ث`;
+  if (s < 3600) return `${Math.floor(s / 60)} د ${s % 60} ث`;
+  return `${Math.floor(s / 3600)} س ${Math.floor(s % 3600 / 60)} د`;
 }
+const mb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+let timer, lastFiles = '', shownPrev = new Set();
+const CAM = {{ cameras|tojson }}, ENV = {{ envs|tojson }}, TOD = {{ times|tojson }};
+const AR = [   // pipeline log lines are English; show them in Arabic in the status line
+  [/^queued \(position (\d+)\)/, (m, n) => `في الطابور (الترتيب ${n})`],
+  [/^Analysing the scenario/, () => 'تحليل النص وتقسيمه إلى مشاهد'],
+  [/^(\d+) scenes, language=(\w+), mood=(\w+)/, (m, n) => `${n} مشاهد`],
+  [/^Generating narration/, () => 'توليد التعليق الصوتي'],
+  [/^Searching \/ downloading 3D assets/, () => 'البحث عن المجسمات وتنزيلها'],
+  [/^scene (\d+): assets ready/, (m, n) => `المشهد ${n}: المجسمات جاهزة`],
+  [/^scene (\d+)\/(\d+): building & rendering in Blender \((\w+), (\w+), (\w+)\)/,
+    (m, i, n, c, e, t) => `المشهد ${i} من ${n}: البناء والتصيير في Blender (${CAM[c] || c}، ${ENV[e] || e}، ${TOD[t] || t})`],
+  [/^scene (\d+): unchanged, reusing/, (m, n) => `المشهد ${n} لم يتغير: إعادة استخدام المقطع`],
+  [/^scene (\d+) preview ready/, (m, n) => `معاينة المشهد ${n} جاهزة`],
+  [/^scene (\d+) done in (\d+)s/, (m, n, s) => `اكتمل المشهد ${n} في ${s} ثانية`],
+  [/^Music, ambience and sound effects/, () => 'الموسيقى والأصوات المحيطة والمؤثرات'],
+  [/^Assembling the final video/, () => 'تجميع الفيديو النهائي بـ FFmpeg'],
+  [/^Finished:/, () => 'اكتمل الفيديو'],
+  [/^Preview stills ready/, () => 'صور المعاينة جاهزة'],
+  [/^Cancelled/, () => 'أوقفه المستخدم'],
+  [/^ERROR/, () => 'حدث خطأ'],
+];
+const toAr = line => { for (const [re, f] of AR) { const m = line.match(re); if (m) return f(...m); } return line; };
+
+async function tick() {
+  let d;
+  try { const r = await fetch('/api/status/' + pid); if (!r.ok) return; d = await r.json(); } catch (_) { return; }
+  const st = d.state, live = st === 'running' || st === 'queued';
+  const badge = $('stateBadge'); badge.textContent = d.state_label; badge.className = 'badge ' + st;
+  const p = Math.round((d.progress || 0) * 100);
+  $('bar').style.width = p + '%'; $('barWrap').setAttribute('aria-valuenow', p); $('pct').textContent = p + '%';
+  $('elapsed').textContent = fmt(live ? d.elapsed_now : (d.elapsed ?? null));
+  $('etaBox').hidden = !d.eta; $('eta').textContent = fmt(d.eta);
+  $('framesBox').hidden = !(live && d.render_frames); $('frames').textContent = (d.render_frames || '').replace(/^scene (\d+): /, (m, n) => `المشهد ${n}: `);
+  const cur = ORDER.indexOf(st === 'done' ? 'done' : d.step);
+  document.querySelectorAll('#stepper li').forEach((li, i) => {
+    li.className = st === 'done' || i < cur ? 'past' : (i === cur && live ? 'now' : '');
+  });
+  const log = d.log || [];
+  $('lastMsg').textContent = log.length ? toAr(log[log.length - 1].replace(/^\[[^\]]+\]\s*/, '')) : '';
+  $('log').textContent = log.join('\n') + (d.error ? '\n\n' + d.error : '');
+  $('errBox').hidden = st !== 'error';
+  if (st === 'error') $('errBox').textContent = 'توقف الإنتاج بسبب خطأ. افتح «السجل التقني» لمعرفة السبب، ثم جرّب مرة أخرى بجودة «سريع» أو بعناصر أقل.';
+  $('cancelForm').hidden = !live; $('deleteForm').hidden = live;
+  if (!SCRIPT.scenes && live && d.step && d.step !== 'script') location.reload();   // plan became available
+
+  for (const pv of d.previews || []) {
+    if (shownPrev.has(pv)) continue;
+    const m = pv.match(/scene_(\d+)_preview/); if (!m) continue;
+    const box = document.querySelector(`.scn[data-id="${m[1]}"] .phone`);
+    if (box) { box.outerHTML = `<img class="phone" src="/files/${pid}/${pv}?t=${Date.now()}" alt="معاينة المشهد ${+m[1]}">`; shownPrev.add(pv); }
+  }
+  const fk = JSON.stringify(d.files || {});
+  if (fk !== lastFiles) {
+    lastFiles = fk;
+    const html = Object.keys(GROUPS).map(g => [g, (d.files || {})[g] || []]).filter(([, l]) => l.length).map(([g, l]) =>
+      `<div class="fgroup"><h3>${GROUPS[g]}</h3><ul class="flist">${l.map(f =>
+        `<li><a href="/files/${pid}/${encodeURI(f.path)}?dl=1">${esc(f.path)}</a><span class="sz ltr">${mb(f.size)}</span></li>`).join('')}</ul></div>`).join('');
+    if (html) $('files').innerHTML = html;
+  }
+  if (d.credits) { $('credBox').hidden = false; $('credits').textContent = d.credits; }
+  if (d.has_video && $('video').hidden) {
+    $('video').src = '/files/' + pid + '/final.mp4'; $('video').hidden = false; $('playerEmpty').hidden = true; $('dlBox').hidden = false;
+  }
+  if (!live) { clearInterval(timer); timer = null; }
+}
+$('deleteForm').onsubmit = e => { if (!confirm('حذف المشروع «' + (SCRIPT.title || pid) + '» وكل ملفاته نهائياً؟')) e.preventDefault(); };
+$('cancelForm').onsubmit = e => { if (!confirm('إيقاف إنتاج هذا المشروع؟ تبقى الملفات التي اكتملت.')) e.preventDefault(); };
+$('reuseBtn').onclick = () => { localStorage.setItem('mz_reuse', JSON.stringify(SCRIPT)); location.href = '/'; };
 tick(); timer = setInterval(tick, 2000);
 </script>
 {% endblock %}
