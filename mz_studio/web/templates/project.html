@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ pid }} · MZ AI 3D STUDIO{% endblock %}
+{% block body %}
+<section class="panel">
+  <h1 id="title">{{ pid }}</h1>
+  <p class="muted"><span id="state">...</span> · <span id="step"></span> <span id="frames"></span></p>
+  <div class="bar" role="progressbar" aria-label="التقدم"><div id="bar"></div></div>
+</section>
+<section class="panel" id="videoPanel" hidden>
+  <h2>الفيديو النهائي</h2>
+  <video id="video" controls playsinline></video>
+  <p><a class="btn" href="/files/{{ pid }}/final.mp4?dl=1">تنزيل الفيديو</a></p>
+</section>
+<section class="panel" id="prevPanel" hidden>
+  <h2>معاينة المشاهد</h2>
+  <div class="grid" id="previews"></div>
+</section>
+<section class="panel">
+  <h2>الملفات (Blender · GLB · فيديو)</h2>
+  <ul class="files" id="files"><li class="muted">تظهر الملفات هنا عند جهوزها.</li></ul>
+</section>
+<section class="panel">
+  <h2>السجل</h2>
+  <pre id="log"></pre>
+</section>
+<script>
+const pid = {{ pid|tojson }};
+let timer;
+async function tick() {
+  const r = await fetch('/api/status/' + pid);
+  if (!r.ok) return;
+  const d = await r.json();
+  document.getElementById('state').textContent = d.state;
+  document.getElementById('step').textContent = d.step || '';
+  document.getElementById('frames').textContent = d.render_frames || '';
+  document.getElementById('bar').style.width = Math.round((d.progress || 0) * 100) + '%';
+  document.getElementById('log').textContent = (d.log || []).join('\n') + (d.error ? '\n\n' + d.error : '');
+  const pv = document.getElementById('previews');
+  if (d.previews && d.previews.length) {
+    document.getElementById('prevPanel').hidden = false;
+    pv.innerHTML = d.previews.map(p => `<img src="/files/${pid}/${p}" alt="معاينة ${p}">`).join('');
+  }
+  const outs = Object.entries(d.outputs || {});
+  if (outs.length) {
+    document.getElementById('files').innerHTML = outs.map(([p, sz]) =>
+      `<li><a href="/files/${pid}/${p}?dl=1">${p}</a> <span class="muted">${(sz/1048576).toFixed(1)} MB</span></li>`).join('');
+  }
+  if (d.has_video && document.getElementById('videoPanel').hidden) {
+    document.getElementById('videoPanel').hidden = false;
+    document.getElementById('video').src = '/files/' + pid + '/final.mp4';
+  }
+  if (d.state === 'done' || d.state === 'error') clearInterval(timer);
+}
+tick(); timer = setInterval(tick, 2000);
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+data/cache/
+data/assets/
+data/voices/*.onnx
+outputs/
+tools/node_modules/
+mcp/vendor/
+*.part

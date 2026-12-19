@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mz-studio": {
+      "command": "mz_studio/.venv/bin/python",
+      "args": ["mz_studio/mcp/mz_studio_server.py"]
+    },
+    "blender": {
+      "command": "uvx",
+      "args": ["--from", "blender-mcp==2.0.0", "mcp-for-blender", "--host", "localhost", "--port", "9876"]
+    }
+  }
+}

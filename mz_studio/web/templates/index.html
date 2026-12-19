@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="panel">
+  <h1>فيديو جديد</h1>
+  <p class="muted">اكتب فكرة قصيرة (تتحول تلقائياً إلى 5 مشاهد) أو سيناريو كاملاً: افصل المشاهد بسطر فارغ أو بكتابة «مشهد 1:». يمكنك أيضاً لصق JSON بنفس صيغة script.json.</p>
+  <form method="post" action="/make" id="f">
+    <label for="text">فكرة الفيديو أو السيناريو</label>
+    <textarea id="text" name="text" required placeholder="مثال: سيارة الشرطة تطارد الشاحنة في شوارع المدينة ليلاً"></textarea>
+    <div class="row">
+      <div><label for="quality">الجودة</label>
+        <select id="quality" name="quality">
+          <option value="preview">سريع — تصيير ⁦432×768⁩</option>
+          <option value="standard">متوسط — تصيير ⁦720×1280⁩</option>
+          <option value="final">نهائي — تصيير ⁦1080×1920⁩</option>
+        </select>
+        <p class="muted">الفيديو الناتج دائماً عمودي ⁦1080×1920⁩ (9:16).</p></div>
+      <div><label for="max_scenes">أقصى عدد للمشاهد</label>
+        <input type="number" id="max_scenes" name="max_scenes" value="6" min="1" max="12"></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="voice" checked> تعليق صوتي</label>
+      <label><input type="checkbox" name="music" checked> موسيقى</label>
+      <label><input type="checkbox" name="subs" checked> ترجمة على الشاشة</label>
+      <label><input type="checkbox" name="preview_only"> صور معاينة فقط (بدون فيديو)</label>
+    </div>
+    <button type="submit">إنشاء الفيديو</button>
+    <button type="button" class="secondary" id="planBtn">عرض خطة المشاهد</button>
+  </form>
+  <pre id="plan" hidden></pre>
+</section>
+
+<section class="panel">
+  <h2>المشاريع</h2>
+  {% if projects %}
+  <table>
+    <tr><th>العنوان</th><th>الحالة</th><th>الجودة</th><th></th></tr>
+    {% for p in projects %}
+    <tr>
+      <td>{{ p.title }}</td>
+      <td class="state-{{ p.state }}">{{ p.state }} {% if p.state == 'running' %}({{ (p.progress*100)|int }}%){% endif %}</td>
+      <td>{{ p.quality }}</td>
+      <td><a href="/p/{{ p.id }}">فتح</a>{% if p.has_video %} · <a href="/files/{{ p.id }}/final.mp4?dl=1">تنزيل الفيديو</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">لا توجد مشاريع بعد. اكتب فكرتك في الأعلى ثم اضغط «إنشاء الفيديو».</p>
+  {% endif %}
+</section>
+<script>
+document.getElementById('planBtn').onclick = async () => {
+  const t = document.getElementById('text').value.trim();
+  const out = document.getElementById('plan');
+  if (!t) { out.hidden = false; out.textContent = 'اكتب الفكرة أولاً لعرض خطة المشاهد.'; return; }
+  const r = await fetch('/api/plan?text=' + encodeURIComponent(t));
+  const d = await r.json();
+  out.hidden = false;
+  if (d.error) { out.textContent = 'تعذر تحليل النص: ' + d.error; return; }
+  out.textContent = d.scenes.map(s => `#${s.id} [${s.camera} | ${s.environment} | ${s.time}] ${s.objects.map(o=>o.concept).join(', ')}\n   ${s.narration}`).join('\n');
+};
+</script>
+{% endblock %}
