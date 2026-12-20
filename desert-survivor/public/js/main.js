@@ -5,6 +5,8 @@ import { createCharacter, animateCharacter, makeLabel, disposeLabel } from './ch
 import { Input } from './input.js';
 import { UI, ITEMS } from './ui.js';
 import { connect } from './net.js';
+import { Animals, Structures } from './creatures.js';
+import { ANIMALS } from './sim.js';
 import {
   groundHeight, zoneAt, caveAt, ZONES, LIMIT, WATER_Y, SPAWN, DAY_LENGTH,
   buildColliders, NODE_INFO, waterSourceNear,
@@ -21,6 +23,20 @@ function loadSave() {
 }
 function writeSave(data) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* تجاهل */ }
+}
+// رمز سري يميّز اللاعب ليحتفظ الخادم بتقدمه بين الزيارات
+function getToken() {
+  const KEY = 'desert-survivor-token';
+  try {
+    let t = localStorage.getItem(KEY);
+    if (!t || !/^[A-Za-z0-9_-]{16,40}$/.test(t)) {
+      const a = new Uint8Array(18);
+      crypto.getRandomValues(a);
+      t = [...a].map((b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b & 63]).join('');
+      localStorage.setItem(KEY, t);
+    }
+    return t;
+  } catch { return null; }
 }
 
 // ---------- المحرك ----------
@@ -43,6 +59,9 @@ addEventListener('resize', () => {
 
 const world = new World(scene, renderer);
 const colliders = buildColliders();
+const animals = new Animals(scene);
+const structures = new Structures(scene);
+let structColliders = [];
 const ui = new UI();
 const input = new Input(canvas);
 
@@ -72,8 +91,11 @@ const player = {
   vy: 0, onGround: true, ry: Math.PI, speed: 0, a: 0, actionT: 0,
   inCave: false, dead: false,
 };
-const stats = Object.assign({ health: 100, hunger: 100, thirst: 100 }, save.stats || {});
-const inv = Object.assign({ water: 2, wood: 0, stone: 0, dates: 2 }, save.inv || {});
+const stats = { health: 100, hunger: 100, thirst: 100, temp: 50 };   // من الخادم
+const shown = { ...stats };                                          // للعرض بنعومة
+const inv = {};                                                      // من الخادم
+const token = getToken();
+let weather = 'clear';
 const cam = { yaw: 0, pitch: 0.32, dist: 7.5 };
 let net = null;
 let character = null;
@@ -132,7 +154,7 @@ async function start() {
   $('playBtn').disabled = true;
   try { await document.fonts.load('800 34px Cairo'); } catch { /* الخط اختياري */ }
   net = await connect((s) => { $('loginStatus').textContent = s; });
-  const res = await net.request('join', { name, color: chosenColor });
+  const res = await net.request('join', { name, color: chosenColor, token });
   if (!res?.ok) {
     $('loginStatus').textContent = res?.error || 'تعذر الدخول';
     $('playBtn').disabled = false;
@@ -142,12 +164,10 @@ async function start() {
   player.id = res.id;
   player.name = res.self.name;
   player.color = chosenColor;
-  if (save.pos && !net.online) { player.x = save.pos.x; player.z = save.pos.z; }
-  else { player.x = res.self.x; player.z = res.self.z; }
+  player.x = res.self.x; player.z = res.self.z;
   player.y = groundHeight(player.x, player.z);
+  applyJoin(res);
   timeBase = res.worldTime; timeAt = performance.now();
-  for (const id of res.depleted) world.setDepleted(id, true);
-  for (const p of res.players) addRemote(p);
 
   character = createCharacter(chosenColor);
   myLabel = makeLabel(player.name, '#ffd9a8');
@@ -159,8 +179,30 @@ async function start() {
   net.on('playerLeft', (p) => { removeRemote(p.id); ui.addChat('', '', `غادر ${p.name}`, true); });
   net.on('nodeState', (s) => world.setDepleted(s.id, s.depleted));
   net.on('correct', (p) => { player.x = p.x; player.y = p.y; player.z = p.z; });
+  net.on('stats', (s) => {
+    Object.assign(stats, s);
+    if (s.dead && !player.dead) onDied();
+  });
+  net.on('inv', (v) => { setInv(v); });
+  net.on('died', () => onDied());
+  net.on('hurt', (h) => {
+    ui.hurt();
+    ui.toast(`لدغك ${h.src}! -${h.dmg}`);
+    camShake = 0.25;
+  });
+  net.on('structure', (m) => {
+    if (m.add) structures.add(m.add);
+    if (m.remove) structures.remove(m.remove);
+    structColliders = structures.colliders();
+  });
+  net.on('animalDied', (m) => {
+    animals.remove(m.id);
+    if (m.by !== player.name) ui.addChat('', '', `اصطاد ${m.by} ${ANIMALS[m.type].name}`, true);
+  });
+  net.on('weather', (w) => setWeather(w.state, true));
   net.on('snapshot', (s) => {
     timeBase = s.t; timeAt = performance.now();
+    if (s.n) animals.update(s.n);
     for (const [id, x, y, z, ry, a] of s.p) {
       if (id === player.id) continue;
       const r = remotes.get(id);
@@ -177,10 +219,10 @@ async function start() {
     net.socket.on('disconnect', () => ui.addChat('', '', 'انقطع الاتصال… جارٍ إعادة المحاولة', true));
     net.socket.io.on('reconnect', async () => {
       for (const id of [...remotes.keys()]) removeRemote(id);
-      const r = await net.request('join', { name: player.name, color: chosenColor });
+      const r = await net.request('join', { name: player.name, color: chosenColor, token });
       if (r?.ok) {
         player.id = r.id;
-        r.players.forEach(addRemote);
+        applyJoin(r);
         ui.addChat('', '', 'عاد الاتصال', true);
       }
     });
@@ -193,7 +235,9 @@ async function start() {
     $('help').hidden = false;
     setTimeout(() => { $('help').hidden = true; }, 20000);
   }
-  ui.renderBag(inv);
+  ui.renderBag(inv, bagActions);
+  if (player.dead) onDied();
+  if (res.returning) ui.addChat('', '', 'أهلاً بعودتك! حقيبتك وتقدمك محفوظان.', true);
   ui.addChat('', '', net.online ? `مرحباً ${player.name}! أنت متصل بالخادم.` : 'لا يوجد خادم متصل: تلعب الآن بالوضع الفردي.', true);
   ui.addChat('', '', 'اتجه شرقاً إلى الواحة للماء، وغرباً إلى القرية، وشمالاً إلى الجبال والكهوف.', true);
   last = performance.now();
@@ -202,13 +246,72 @@ async function start() {
 $('playBtn').onclick = start;
 $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
 
+function applyJoin(res) {
+  for (const id of res.depleted) world.setDepleted(id, true);
+  for (const p of res.players) addRemote(p);
+  structures.set(res.structures || []);
+  structColliders = structures.colliders();
+  setInv(res.inv || {});
+  Object.assign(stats, res.stats || {});
+  Object.assign(shown, stats);
+  player.dead = !!res.stats?.dead;
+  setWeather(res.weather || 'clear', false);
+}
+function setInv(v) {
+  for (const k of Object.keys(inv)) delete inv[k];
+  Object.assign(inv, v);
+  ui.renderBag(inv);
+}
+function setWeather(state, announce) {
+  weather = state;
+  ui.setWeather(state);
+  world.stormTarget = state === 'storm' ? 1 : 0;
+  if (!announce) return;
+  if (state === 'warning') ui.addChat('', '', 'عاصفة رملية تقترب! احتمِ في كهف أو بيت شعر.', true);
+  if (state === 'storm') ui.addChat('', '', 'هبّت العاصفة الرملية!', true);
+  if (state === 'clear') ui.addChat('', '', 'هدأت العاصفة.', true);
+}
+let camShake = 0;
+function onDied() {
+  player.dead = true;
+  const tent = [...structures.map.values()].some((s) => s.type === 'tent' && s.ownerName === player.name);
+  $('deadMsg').textContent = 'فقدت مواردك واحتفظت بأدواتك.' + (tent ? ' ستعود إلى بيت الشعر.' : '');
+  $('dead').hidden = false;
+  toggleBag(false);
+}
+
 // ---------- الأزرار ----------
-function toggleBag(force) {
+function toggleBag(force, tab) {
   const bag = $('bag');
   const show = force ?? bag.hidden;
   bag.hidden = !show;
+  if (tab) showTab(tab);
   if (show) ui.renderBag(inv);
 }
+function showTab(tab) {
+  $('bagView').hidden = tab !== 'bag';
+  $('craftView').hidden = tab !== 'craft';
+  $('tabBag').classList.toggle('on', tab === 'bag');
+  $('tabCraft').classList.toggle('on', tab === 'craft');
+}
+async function useItem(item) {
+  if (player.dead) return;
+  const r = await net.request('use', item);
+  ui.toast(r?.ok ? r.msg : r?.error || 'تعذر ذلك');
+}
+async function craft(id) {
+  const r = await net.request('craft', id);
+  if (r?.ok) ui.toast(`صنعت ${ITEMS[id].name}` + (ITEMS[id].place ? ' — ضعه من الحقيبة' : ''));
+  else ui.toast(r?.error || 'تعذرت الصناعة');
+}
+async function build(type) {
+  // نرسل الاتجاه الحالي أولاً ليبني الخادم أمام اللاعب تماماً
+  net.emit('state', { x: player.x, y: player.y, z: player.z, ry: player.ry, a: player.a });
+  const r = await net.request('build', type);
+  if (r?.ok) { ui.toast(`بنيت ${ITEMS[type].name}`); toggleBag(false); }
+  else ui.toast(r?.error || 'تعذر البناء');
+}
+const bagActions = { use: useItem, build, craft };
 function openChat() {
   const f = $('chatForm');
   f.hidden = false;
@@ -221,43 +324,41 @@ function closeChat() {
   input.enabled = true;
 }
 function drink() {
-  if (player.dead) return;
-  if (inv.water > 0) {
-    inv.water--; stats.thirst = Math.min(100, stats.thirst + 28);
-    ui.toast('شربت ماءً منعشاً'); ui.renderBag(inv);
-  } else ui.toast('ليس معك ماء — ابحث عن بئر أو الواحة');
+  if (inv.water > 0) useItem('water');
+  else ui.toast('ليس معك ماء — ابحث عن بئر أو الواحة');
 }
 function eat() {
-  if (player.dead) return;
-  if (inv.dates > 0) {
-    inv.dates--; stats.hunger = Math.min(100, stats.hunger + 22); stats.thirst = Math.max(0, stats.thirst - 2);
-    ui.toast('أكلت تمراً'); ui.renderBag(inv);
-  } else ui.toast('ليس معك تمر — اقطف من النخيل');
+  const item = inv.cooked > 0 ? 'cooked' : inv.dates > 0 ? 'dates' : inv.meat > 0 ? 'meat' : null;
+  if (item) useItem(item);
+  else ui.toast('ليس معك طعام — اقطف التمر أو اصطد');
 }
 
 let harvesting = false;
 async function act() {
+  target = player.dead ? null : findTarget();
   if (!target || harvesting || player.dead) return;
   harvesting = true;
   player.a = 3; player.actionT = 0.55;
-  if (target.node) {
-    const n = target.node;
-    player.ry = Math.atan2(n.x - player.x, n.z - player.z);
-  }
-  const res = await net.request('harvest', target.water ? { water: true } : { nodeId: target.node.id });
+  const face = target.node || target.animal?.obj.position;
+  if (face) player.ry = Math.atan2(face.x - player.x, face.z - player.z);
+  let res;
+  if (target.animal) res = await net.request('attack', target.animal.id);
+  else if (target.cook) res = await net.request('cook');
+  else res = await net.request('harvest', target.water ? { water: true } : { nodeId: target.node.id });
   harvesting = false;
-  if (!res?.ok) { ui.toast(res?.error || 'تعذر الجمع'); return; }
-  const got = [];
-  for (const [k, v] of Object.entries(res.items)) {
-    inv[k] = (inv[k] || 0) + v;
-    got.push(`+${v} ${ITEMS[k].name}`);
+  if (!res?.ok) { if (res?.error) ui.toast(res.error); return; }
+  if (target.animal) {
+    animals.hit(target.animal.id);
+    if (!res.killed) { ui.toast(`ضربت ${res.name} (${Math.round(res.hp * 100)}%)`); return; }
   }
+  const got = [];
+  for (const [k, v] of Object.entries(res.items || {})) got.push(`+${v} ${ITEMS[k].name}`);
+  if (res.killed) got.unshift(`اصطدت ${res.name}!`);
   if (res.nodeId !== undefined) {
     world.shake(res.nodeId, 0.08);
     setTimeout(() => world.shake(res.nodeId, 0), 120);
   }
   ui.toast(got.join('  '));
-  ui.renderBag(inv);
 }
 
 const press = (id, fn) => {
@@ -272,6 +373,8 @@ press('drinkBtn', drink);
 press('eatBtn', eat);
 press('bagBtn', () => toggleBag());
 press('bagClose', () => toggleBag(false));
+press('tabBag', () => showTab('bag'));
+press('tabCraft', () => showTab('craft'));
 press('chatBtn', () => ($('chatForm').hidden ? openChat() : closeChat()));
 $('chatForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -287,21 +390,18 @@ input.onKey = (code) => {
   if (code === 'KeyE') act();
   else if (code === 'KeyQ') drink();
   else if (code === 'KeyF') eat();
-  else if (code === 'KeyI' || code === 'Tab') toggleBag();
+  else if (code === 'KeyI' || code === 'Tab') toggleBag(undefined, 'bag');
+  else if (code === 'KeyC') toggleBag(undefined, 'craft');
   else if (code === 'Enter') openChat();
 };
 
-function respawn() {
-  Object.assign(stats, { health: 100, hunger: 80, thirst: 80 });
-  for (const k of Object.keys(inv)) inv[k] = 0;
-  inv.water = 1; inv.dates = 1;
-  player.x = SPAWN.x + (Math.random() - 0.5) * 4;
-  player.z = SPAWN.z + (Math.random() - 0.5) * 4;
-  player.y = groundHeight(player.x, player.z);
+async function respawn() {
+  const r = await net.request('respawn');
+  if (r?.ok === false && !player.dead) return;
   player.dead = false;
-  net?.emit('respawn');
+  player.vy = 0; player.onGround = true;
   $('dead').hidden = true;
-  ui.renderBag(inv);
+  if (r?.atTent) ui.toast('عدت إلى بيت الشعر');
 }
 
 // ---------- الحركة والتصادم ----------
@@ -314,7 +414,18 @@ function blocked(x, z, fromH) {
   if (step > 1e-4 && (h - fromH) / step > 1.15) return true; // منحدر شديد (أكثر من 49°)
   return false;
 }
+function pushCircle(c) {
+  const dx = player.x - c.x, dz = player.z - c.z;
+  const rr = c.r + RADIUS;
+  const d2 = dx * dx + dz * dz;
+  if (d2 < rr * rr && d2 > 1e-6) {
+    const d = Math.sqrt(d2);
+    player.x = c.x + (dx / d) * rr;
+    player.z = c.z + (dz / d) * rr;
+  }
+}
 function resolveCollisions() {
+  for (const c of structColliders) pushCircle(c);
   for (const c of colliders.circles) {
     if (c.node >= 0 && world.depleted.has(c.node)) continue;
     const dx = player.x - c.x, dz = player.z - c.z;
@@ -411,34 +522,12 @@ function updateCamera(dt) {
   camera.lookAt(tx, ty, tz);
 }
 
-// ---------- البقاء ----------
-function updateSurvival(dt, elev) {
-  if (player.dead) return;
-  const zone = zoneAt(player.x, player.z);
-  let heat = 1;
-  if (elev > 0.25 && (zone === 'desert' || zone === 'mountains' || zone === 'village')) heat = 1.6;
-  if (elev < 0) heat = 0.6;
-  if (zone === 'cave' || zone === 'oasis') heat *= 0.7;
-  const exert = player.a === 2 ? 1.5 : 1;
-  stats.thirst -= (100 / 360) * heat * exert * dt;
-  stats.hunger -= (100 / 540) * exert * dt;
-  stats.thirst = Math.max(0, stats.thirst);
-  stats.hunger = Math.max(0, stats.hunger);
-  if (stats.thirst <= 0) stats.health -= 1.4 * dt;
-  if (stats.hunger <= 0) stats.health -= 0.9 * dt;
-  if (stats.thirst > 50 && stats.hunger > 50) stats.health += 0.6 * dt;
-  stats.health = Math.min(100, stats.health);
-  if (stats.health <= 0) {
-    stats.health = 0;
-    player.dead = true;
-    $('dead').hidden = false;
-    toggleBag(false);
-  }
-}
-
-// ---------- هدف الجمع ----------
+// ---------- هدف الزر الرئيسي (ضرب، شواء، جمع، ماء) ----------
 function findTarget() {
-  const w = waterSourceNear(player.x, player.z);
+  const reach = (inv.spear ? 3.3 : 2.4) + 0.4;
+  const an = animals.nearest(player.x, player.z, reach);
+  if (an) return { animal: an, label: `اضرب ${ANIMALS[an.type].name}` };
+  if (inv.meat > 0 && structures.nearest('campfire', player.x, player.z, 3.4)) return { cook: true, label: 'اشوِ اللحم' };
   let best = null, bd = Infinity;
   for (const n of world.nodes) {
     if (world.depleted.has(n.id)) continue;
@@ -446,7 +535,7 @@ function findTarget() {
     if (d < 3.4 && d < bd) { bd = d; best = n; }
   }
   if (best) return { node: best, label: `${NODE_INFO[best.type].action} ${NODE_INFO[best.type].label}` };
-  if (w) return { water: true, label: `املأ الماء` };
+  if (waterSourceNear(player.x, player.z)) return { water: true, label: 'املأ الماء' };
   return null;
 }
 
@@ -484,10 +573,18 @@ function loop(now) {
     if (r.bubble && (r.bubbleT -= dt) <= 0) { o.remove(r.bubble); disposeLabel(r.bubble); r.bubble = null; }
   }
 
+  animals.frame(dt, player);
   updateCamera(dt);
+  if (camShake > 0) {
+    camShake -= dt;
+    camera.position.x += (Math.random() - 0.5) * camShake * 0.6;
+    camera.position.y += (Math.random() - 0.5) * camShake * 0.6;
+  }
   const t = worldT();
-  const { elev } = world.update(t, dt, player, camera);
-  updateSurvival(dt, elev);
+  const { darkness } = world.update(t, dt, player, camera);
+  structures.frame(dt, player, darkness);
+  // تنعيم المؤشرات بين تحديثات الخادم
+  for (const key of ['health', 'hunger', 'thirst', 'temp']) shown[key] += (stats[key] - shown[key]) * Math.min(1, dt * 4);
 
   sendT -= dt;
   if (sendT <= 0 && net) {
@@ -497,7 +594,7 @@ function loop(now) {
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.2;
-    ui.setStats(stats);
+    ui.setStats(shown);
     ui.setZone(ZONES[zoneAt(player.x, player.z)]);
     ui.setClock(t);
     ui.setNet(net.online, remotes.size + 1);
@@ -508,15 +605,19 @@ function loop(now) {
   mmT -= dt;
   if (mmT <= 0) {
     mmT = 0.25;
-    ui.drawMinimap(player, [...remotes.values()].map((r) => r.obj.position), player.ry);
+    const st = [...structures.map.values()].map((x) => ({ x: x.x, z: x.z, type: x.type, mine: x.ownerName === player.name }));
+    ui.drawMinimap(player, [...remotes.values()].map((r) => r.obj.position), player.ry, st);
   }
   saveT -= dt;
   if (saveT <= 0) {
     saveT = 5;
-    writeSave({ name: player.name, color: chosenColor, stats, inv, pos: { x: player.x, z: player.z } });
+    writeSave({ name: player.name, color: chosenColor });
   }
   renderer.render(scene, camera);
 }
 
 // لأغراض الاختبار الآلي
-window.__game = { player, stats, inv, remotes, world, cam, get net() { return net; }, act, drink, eat, respawn, setTime: (t) => { timeOverride = t; } };
+window.__game = {
+  player, stats, inv, remotes, world, cam, animals, structures, get net() { return net; },
+  act, drink, eat, respawn, craft, build, findTarget, setTime: (t) => { timeOverride = t; },
+};

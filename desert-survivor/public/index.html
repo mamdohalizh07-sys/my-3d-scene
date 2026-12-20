@@ -37,10 +37,12 @@
       <div class="stat" id="stHealth"><i class="ic heart"></i><div class="bar"><b></b></div></div>
       <div class="stat" id="stHunger"><i class="ic food"></i><div class="bar"><b></b></div></div>
       <div class="stat" id="stThirst"><i class="ic drop"></i><div class="bar"><b></b></div></div>
+      <div class="stat" id="stTemp"><i class="ic temp"></i><div class="bar temp"><b></b><u></u></div></div>
     </div>
     <div id="info">
       <div id="zoneName">الصحراء</div>
       <div id="clock"><span id="timeLabel">نهار</span> · <span id="timeText">08:00</span></div>
+      <div id="weather" hidden>عاصفة رملية!</div>
       <div id="netStatus" class="net"></div>
     </div>
     <canvas id="minimap" width="220" height="220"></canvas>
@@ -51,6 +53,7 @@
     <button id="chatBtn" class="round" aria-label="الدردشة"><i class="ic chat"></i></button>
   </div>
 
+  <div id="hurt"></div>
   <div id="banner"></div>
   <div id="toast"></div>
 
@@ -75,21 +78,27 @@
   <div id="stick"><div id="stickKnob"></div></div>
 
   <div id="bag" class="panel" hidden>
-    <div class="panelHead"><h2>الحقيبة</h2><button id="bagClose" class="x" aria-label="إغلاق">×</button></div>
-    <div id="bagGrid"></div>
-    <p class="hint">اقترب من نخلة أو شجرة أو صخرة أو ماء واضغط زر الجمع.</p>
+    <div class="panelHead">
+      <div class="tabs"><button id="tabBag" class="tab on">الحقيبة</button><button id="tabCraft" class="tab">الصناعة</button></div>
+      <button id="bagClose" class="x" aria-label="إغلاق">×</button>
+    </div>
+    <div id="bagView">
+      <div id="bagGrid"></div>
+      <p class="hint">اجمع من النخيل والسمر والصخور والماء، واصطد الغزلان والذئاب للحم والجلد.</p>
+    </div>
+    <div id="craftView" hidden><div id="craftList"></div></div>
   </div>
 
   <div id="dead" class="screen" hidden>
     <div class="card">
       <h2>أنهكتك الصحراء</h2>
-      <p class="sub">فقدت ما في حقيبتك. احرص على الماء والطعام هذه المرة.</p>
+      <p class="sub" id="deadMsg">فقدت مواردك واحتفظت بأدواتك.</p>
       <button id="respawnBtn" class="primary">ابدأ من جديد</button>
     </div>
   </div>
 </div>
 
-<div id="help" hidden>WASD للحركة · Shift للركض · Space للقفز · E للجمع · Q للشرب · F للأكل · I للحقيبة · Enter للدردشة · اسحب بالفأرة لتدوير الكاميرا</div>
+<div id="help" hidden>WASD للحركة · Shift للركض · Space للقفز · E للجمع/الضرب · Q للشرب · F للأكل · I الحقيبة · C الصناعة · Enter للدردشة · اسحب بالفأرة لتدوير الكاميرا</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

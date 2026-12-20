@@ -1,7 +1,5 @@
 // الشبكة: يتصل بخادم Socket.IO، وإن لم يتوفر خادم يعمل بوضع فردي محلي بنفس الواجهة.
-import {
-  buildNodes, NODE_INFO, RESPAWN_MS, SPAWN, DAY_LENGTH, groundHeight, waterSourceNear,
-} from './world-data.js';
+import { Sim } from './sim.js';
 
 function loadScript(src, timeout = 6000) {
   return new Promise((resolve, reject) => {
@@ -36,67 +34,54 @@ class SocketTransport {
   }
 }
 
-// خادم محلي يحاكي قواعد الخادم الحقيقي (للعب الفردي بدون اتصال)
+// خادم محلي: يشغّل نفس المحاكاة المشتركة داخل المتصفح (للعب الفردي بدون اتصال)
+const LOCAL_KEY = 'desert-survivor-world-v2';
 class LocalTransport {
   constructor() {
     this.online = false;
     this.handlers = {};
-    this.nodes = buildNodes();
-    this.left = new Map(this.nodes.map((n) => [n.id, NODE_INFO[n.type].amount]));
-    this.depleted = new Map();
-    this.start = Date.now() - DAY_LENGTH * 1000 * 0.3;
-    this.me = { x: SPAWN.x, z: SPAWN.z };
-    setInterval(() => this.tick(), 500);
+    this.id = 'local';
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; } catch { /* لا يوجد حفظ */ }
+    this.sim = new Sim({
+      seed: Date.now() & 0x7fffffff,
+      records: saved.records,
+      structures: saved.structures,
+      emit: (to, ev, data) => { if (!to || to === this.id) setTimeout(() => this.fire(ev, data), 0); },
+    });
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      this.sim.tick(Math.min(0.25, (now - last) / 1000));
+      last = now;
+      this.fire('snapshot', this.sim.snapshot());
+    }, 100);
+    const save = () => { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(this.sim.saveData())); } catch { /* تجاهل */ } };
+    setInterval(save, 10000);
+    addEventListener('pagehide', save);
   }
   on(ev, fn) { (this.handlers[ev] ||= []).push(fn); }
   fire(ev, data) { (this.handlers[ev] || []).forEach((f) => f(data)); }
   emit(ev, data) {
-    if (ev === 'state' && data) { this.me.x = data.x; this.me.z = data.z; }
-    if (ev === 'chat') {
+    if (ev === 'state') this.sim.setState(this.id, data);
+    else if (ev === 'chat') {
+      const p = this.sim.players.get(this.id);
       const text = String(data || '').trim().slice(0, 120);
-      if (text) setTimeout(() => this.fire('chat', { id: this.id, name: this.name, color: this.color, text, t: Date.now() }), 30);
+      if (p && text) setTimeout(() => this.fire('chat', { id: this.id, name: p.name, color: p.color, text, t: Date.now() }), 30);
     }
   }
   async request(ev, data) {
-    if (ev === 'join') {
-      this.id = 'local';
-      this.name = String(data?.name || 'مسافر').slice(0, 16);
-      this.color = data?.color;
-      return {
-        ok: true, id: this.id,
-        self: { id: this.id, name: this.name, color: this.color, x: SPAWN.x, z: SPAWN.z, y: groundHeight(SPAWN.x, SPAWN.z), ry: 0 },
-        players: [], depleted: [], worldTime: ((Date.now() - this.start) / 1000) % DAY_LENGTH, dayLength: DAY_LENGTH,
-      };
-    }
-    if (ev === 'harvest') {
-      if (data?.water) {
-        const src = waterSourceNear(this.me.x, this.me.z);
-        return src ? { ok: true, items: { water: 1 }, label: src.label } : { ok: false, error: 'لا يوجد ماء قريب' };
-      }
-      const n = this.nodes[data?.nodeId];
-      if (!n) return { ok: false, error: 'مورد غير معروف' };
-      if (this.depleted.has(n.id)) return { ok: false, error: 'نفد هذا المورد، عُد لاحقاً' };
-      if (Math.hypot(n.x - this.me.x, n.z - this.me.z) > 4.2 + n.s) return { ok: false, error: 'اقترب أكثر' };
-      const items = { [NODE_INFO[n.type].item]: 1 };
-      if (n.type === 'palm' && Math.random() < 0.45) items.dates = 1;
-      const left = this.left.get(n.id) - 1;
-      this.left.set(n.id, left);
-      if (left <= 0) {
-        this.depleted.set(n.id, Date.now() + RESPAWN_MS);
-        this.fire('nodeState', { id: n.id, depleted: true });
-      }
-      return { ok: true, items, left: Math.max(0, left), nodeId: n.id };
-    }
-    return { ok: false };
-  }
-  tick() {
-    const now = Date.now();
-    for (const [id, until] of this.depleted) {
-      if (now >= until) {
-        this.depleted.delete(id);
-        this.left.set(id, NODE_INFO[this.nodes[id].type].amount);
-        this.fire('nodeState', { id, depleted: false });
-      }
+    const s = this.sim, id = this.id;
+    switch (ev) {
+      case 'join': return { ok: true, id, ...s.addPlayer(id, { name: String(data?.name || 'مسافر').slice(0, 16), color: data?.color, token: data?.token }) };
+      case 'harvest': return s.harvest(id, data);
+      case 'use': return s.use(id, data);
+      case 'cook': return s.cook(id);
+      case 'craft': return s.craft(id, data);
+      case 'build': return s.build(id, data);
+      case 'attack': return s.attack(id, data);
+      case 'respawn': return s.respawn(id);
+      default: return { ok: false };
     }
   }
 }

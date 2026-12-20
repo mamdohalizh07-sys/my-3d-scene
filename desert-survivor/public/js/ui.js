@@ -1,18 +1,19 @@
 // واجهة المستخدم العربية: المؤشرات، الحقيبة، الدردشة، الخريطة المصغرة
 import { HALF, WORLD_SIZE, zoneAt, groundHeight, WATER_Y, CAVES, buildVillage } from './world-data.js';
+import { ITEMS as SIM_ITEMS, RECIPES, MAX_WATER, MAX_WATER_SKIN } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 
-export const ITEMS = {
-  water: { name: 'ماء', icon: 'drop' },
-  wood: { name: 'خشب', icon: 'wood' },
-  stone: { name: 'حجر', icon: 'stone' },
-  dates: { name: 'تمر', icon: 'food' },
+const ICONS = {
+  water: 'drop', wood: 'wood', stone: 'stone', dates: 'food', meat: 'meat', cooked: 'cooked', hide: 'hide',
+  axe: 'axe', pickaxe: 'pickaxe', spear: 'spear', waterskin: 'waterskin', campfire: 'campfire', tent: 'tent',
 };
+export const ITEMS = Object.fromEntries(Object.entries(SIM_ITEMS).map(([k, v]) => [k, { ...v, icon: ICONS[k] }]));
+const BASE_SLOTS = ['water', 'wood', 'stone', 'dates'];
 
 export class UI {
   constructor() {
-    this.bars = { health: $('stHealth'), hunger: $('stHunger'), thirst: $('stThirst') };
+    this.bars = { health: $('stHealth'), hunger: $('stHunger'), thirst: $('stThirst'), temp: $('stTemp') };
     this.toastTimer = 0;
     this.bannerTimer = 0;
     this.chatLog = $('chatLog');
@@ -22,6 +23,9 @@ export class UI {
   }
 
   setStats(s) {
+    const tm = this.bars.temp.querySelector('u');
+    tm.style.left = Math.max(2, Math.min(98, s.temp)) + '%';
+    this.bars.temp.classList.toggle('low', s.temp < 22 || s.temp > 80);
     for (const k of ['health', 'hunger', 'thirst']) {
       const el = this.bars[k];
       const v = Math.max(0, Math.min(100, s[k]));
@@ -86,23 +90,91 @@ export class UI {
     setTimeout(() => div.remove(), 15500);
   }
 
-  renderBag(inv) {
+  // actions: { use(item), build(item) }
+  renderBag(inv, actions) {
+    this.lastInv = inv;
+    if (actions) this.actions = actions;
     const grid = $('bagGrid');
     grid.replaceChildren();
-    for (const [k, info] of Object.entries(ITEMS)) {
+    const keys = [...BASE_SLOTS, ...Object.keys(ITEMS).filter((k) => !BASE_SLOTS.includes(k) && inv[k] > 0)];
+    for (const k of keys) {
+      const info = ITEMS[k];
       const d = document.createElement('div');
-      d.className = 'slot';
+      d.className = 'slot' + (info.tool ? ' tool' : '');
       const i = document.createElement('i');
       i.className = 'ic ' + info.icon;
       const b = document.createElement('b');
-      b.textContent = inv[k] || 0;
+      if (info.tool) b.textContent = 'أداة';
+      else if (k === 'water') b.textContent = `${inv.water || 0}/${inv.waterskin ? MAX_WATER_SKIN : MAX_WATER}`;
+      else b.textContent = inv[k] || 0;
       d.append(i, b, document.createTextNode(info.name));
+      let act = null;
+      if (inv[k] > 0 && (info.food || k === 'water')) act = [k === 'water' ? 'اشرب' : 'كُل', () => this.actions?.use(k)];
+      if (inv[k] > 0 && info.place) act = ['ضعه أمامك', () => this.actions?.build(k)];
+      if (act) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = act[0];
+        btn.onclick = act[1];
+        d.appendChild(btn);
+      }
       grid.appendChild(d);
     }
+    const food = (inv.cooked || 0) + (inv.dates || 0) + (inv.meat || 0);
     $('qWater').textContent = inv.water || 0;
-    $('qDates').textContent = inv.dates || 0;
+    $('qDates').textContent = food;
     $('drinkBtn').disabled = !(inv.water > 0);
-    $('eatBtn').disabled = !(inv.dates > 0);
+    $('eatBtn').disabled = !(food > 0);
+    this.renderCraft(inv);
+  }
+
+  renderCraft(inv) {
+    const list = $('craftList');
+    list.replaceChildren();
+    for (const r of RECIPES) {
+      const info = ITEMS[r.id];
+      const row = document.createElement('div');
+      row.className = 'recipe';
+      const i = document.createElement('i');
+      i.className = 'ic ' + info.icon;
+      const mid = document.createElement('div');
+      const h = document.createElement('h3');
+      h.textContent = info.name + (info.place && inv[r.id] ? ` (معك ${inv[r.id]})` : '');
+      const p = document.createElement('p');
+      p.textContent = r.desc;
+      const cost = document.createElement('div');
+      cost.className = 'cost';
+      let can = true;
+      for (const [k, v] of Object.entries(r.cost)) {
+        const have = inv[k] || 0;
+        const sp = document.createElement('span');
+        sp.textContent = `${ITEMS[k].name} ${Math.min(have, v)}/${v}`;
+        if (have < v) { sp.className = 'miss'; can = false; }
+        cost.appendChild(sp);
+      }
+      mid.append(h, p, cost);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const owned = info.tool && inv[r.id];
+      btn.textContent = owned ? 'لديك' : 'اصنع';
+      btn.disabled = !can || !!owned;
+      btn.onclick = () => this.actions?.craft(r.id);
+      row.append(i, mid, btn);
+      list.appendChild(row);
+    }
+  }
+
+  setWeather(state) {
+    const el = $('weather');
+    el.hidden = state === 'clear';
+    el.textContent = state === 'warning' ? 'عاصفة رملية تقترب!' : 'عاصفة رملية! احتمِ';
+  }
+
+  hurt() {
+    const h = $('hurt');
+    h.classList.add('on');
+    clearTimeout(this.hurtT);
+    this.hurtT = setTimeout(() => h.classList.remove('on'), 120);
   }
 
   renderMinimapBg() {
@@ -134,11 +206,15 @@ export class UI {
     return c;
   }
 
-  drawMinimap(self, others, yaw) {
+  drawMinimap(self, others, yaw, structs = []) {
     const ctx = this.mm;
     const S = 220;
     const toPx = (v) => ((v + HALF) / WORLD_SIZE) * S;
     ctx.drawImage(this.mmBg, 0, 0);
+    for (const s of structs) {
+      if (s.type === 'tent') { ctx.fillStyle = s.mine ? '#e0662d' : '#2b1d12'; ctx.fillRect(toPx(s.x) - 4, toPx(s.z) - 4, 8, 8); }
+      else { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(toPx(s.x), toPx(s.z), 2.5, 0, Math.PI * 2); ctx.fill(); }
+    }
     for (const o of others) {
       ctx.fillStyle = '#fff';
       ctx.beginPath();

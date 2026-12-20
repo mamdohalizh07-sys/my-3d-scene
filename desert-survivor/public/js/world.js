@@ -493,6 +493,21 @@ export class World {
     this.tmpA = new THREE.Color(); this.tmpB = new THREE.Color();
     this.timeOfDay = 0.3;
     this.caveDark = 0;
+
+    // العاصفة الرملية: جزيئات غبار حول الكاميرا
+    this.storm = 0;
+    this.stormTarget = 0;
+    const dustN = 900;
+    const dp = new Float32Array(dustN * 3);
+    const dr = mulberry32(77);
+    for (let i = 0; i < dustN; i++) { dp[i * 3] = (dr() - 0.5) * 60; dp[i * 3 + 1] = dr() * 14; dp[i * 3 + 2] = (dr() - 0.5) * 60; }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+    this.dustMat = new THREE.PointsMaterial({ color: 0xd9a86a, size: 0.35, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    this.dust = new THREE.Points(dg, this.dustMat);
+    this.dust.frustumCulled = false;
+    this.dust.visible = false;
+    scene.add(this.dust);
   }
 
   setDepleted(id, dep) {
@@ -531,7 +546,9 @@ export class World {
     this.skyU.sunSize.value = night ? 0 : 1;
 
     const cave = this.caveDark = THREE.MathUtils.lerp(this.caveDark, focus.inCave ? 1 : 0, Math.min(1, dt * 3));
-    const sunI = THREE.MathUtils.lerp(a.sun, b.sun, k) * (1 - cave * 0.85);
+    this.storm += (this.stormTarget - this.storm) * Math.min(1, dt * 0.6);
+    const storm = this.storm * (1 - cave);
+    const sunI = THREE.MathUtils.lerp(a.sun, b.sun, k) * (1 - cave * 0.85) * (1 - storm * 0.6);
     const hemiI = THREE.MathUtils.lerp(a.hemi, b.hemi, k) * (1 - cave * 0.6);
     this.sun.color.copy(lightCol);
     this.sun.intensity = sunI;
@@ -545,6 +562,28 @@ export class World {
     this.scene.fog.color.copy(fogCol).lerp(this.tmpA.set('#120c08'), cave * 0.85);
     this.scene.fog.near = THREE.MathUtils.lerp(90, 8, cave);
     this.scene.fog.far = THREE.MathUtils.lerp(night ? 220 : 340, 45, cave);
+    if (storm > 0.01) {
+      this.scene.fog.color.lerp(this.tmpA.set(night ? '#4a3626' : '#c08a52'), storm);
+      this.scene.fog.near = THREE.MathUtils.lerp(this.scene.fog.near, 2, storm);
+      this.scene.fog.far = THREE.MathUtils.lerp(this.scene.fog.far, 38, storm);
+      this.skyU.horizon.value.lerp(this.tmpA.set('#c08a52'), storm * 0.8);
+      this.skyU.top.value.lerp(this.tmpA.set('#a87a4c'), storm * 0.8);
+    }
+    // حركة الغبار مع الرياح
+    this.dust.visible = storm > 0.02;
+    if (this.dust.visible) {
+      this.dustMat.opacity = storm * 0.8;
+      const arr = this.dust.geometry.attributes.position.array;
+      const ox = camera.position.x, oz = camera.position.z, oy = camera.position.y - 4;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i] += dt * 22; arr[i + 2] += dt * 6; arr[i + 1] -= dt * 1.5;
+        if (arr[i] > 30) arr[i] -= 60;
+        if (arr[i + 2] > 30) arr[i + 2] -= 60;
+        if (arr[i + 1] < 0) arr[i + 1] += 14;
+      }
+      this.dust.geometry.attributes.position.needsUpdate = true;
+      this.dust.position.set(ox, oy, oz);
+    }
 
     this.starMat.opacity = THREE.MathUtils.clamp(-elev * 4, 0, 1);
     this.moon.material.opacity = THREE.MathUtils.clamp(-elev * 5 + 0.2, 0, 1);
@@ -560,7 +599,7 @@ export class World {
 
     // تموج لون الماء
     this.water.material.color.setHSL(0.53, 0.55, 0.38 + Math.sin(performance.now() * 0.0012) * 0.02);
-    return { elev, night };
+    return { elev, night, darkness: Math.max(cave, THREE.MathUtils.clamp(-elev * 4, 0, 1)) };
   }
 }
 
