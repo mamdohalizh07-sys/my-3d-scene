@@ -1,0 +1,10 @@
+# نشر خادم DESERT SURVIVOR ONLINE على Render بضغطة واحدة
+services:
+  - type: web
+    name: desert-survivor-online
+    runtime: node
+    rootDir: desert-survivor
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health

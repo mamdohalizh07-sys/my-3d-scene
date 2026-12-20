@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Desert Survivor Online</title>
+<meta name="claude:search" content="لعبة بقاء ثلاثية الأبعاد في بيئة صحراوية سعودية بمنظور الشخص الثالث. يتنقل اللاعب بين الصحراء والواحة والقرية المهجورة والجبال والكهوف، ويجمع الماء والخشب والحجر والتمر ليحافظ على الجوع والعطش والصحة، مع دورة ليل ونهار وأزرار لمس ودردشة. Survival game, low-poly desert world.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#c98a4b">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- شاشة الدخول -->
+<div id="login" class="screen">
+  <div class="card">
+    <h1>DESERT SURVIVOR<span>ONLINE</span></h1>
+    <p class="sub">انجُ في قلب الصحراء: اجمع الماء والخشب والحجر، واحذر حرّ النهار وبرد الليل.</p>
+    <label for="nameInput">اسمك</label>
+    <input id="nameInput" maxlength="16" autocomplete="off" placeholder="مثال: صقر الصحراء">
+    <label>لون الثوب</label>
+    <div id="colors" class="colors"></div>
+    <button id="playBtn" class="primary">ابدأ الرحلة</button>
+    <p id="loginStatus" class="status">جارٍ تجهيز العالم…</p>
+  </div>
+</div>
+
+<!-- واجهة اللعب -->
+<div id="hud" hidden>
+  <div id="topbar">
+    <div id="stats">
+      <div class="stat" id="stHealth"><i class="ic heart"></i><div class="bar"><b></b></div></div>
+      <div class="stat" id="stHunger"><i class="ic food"></i><div class="bar"><b></b></div></div>
+      <div class="stat" id="stThirst"><i class="ic drop"></i><div class="bar"><b></b></div></div>
+    </div>
+    <div id="info">
+      <div id="zoneName">الصحراء</div>
+      <div id="clock"><span id="timeLabel">نهار</span> · <span id="timeText">08:00</span></div>
+      <div id="netStatus" class="net"></div>
+    </div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+  </div>
+
+  <div id="topButtons">
+    <button id="bagBtn" class="round" aria-label="الحقيبة"><i class="ic bag"></i></button>
+    <button id="chatBtn" class="round" aria-label="الدردشة"><i class="ic chat"></i></button>
+  </div>
+
+  <div id="banner"></div>
+  <div id="toast"></div>
+
+  <div id="chatLog"></div>
+  <form id="chatForm" hidden>
+    <input id="chatInput" maxlength="120" autocomplete="off" placeholder="اكتب رسالة…">
+    <button type="submit">أرسل</button>
+  </form>
+
+  <div id="quick">
+    <button id="drinkBtn" class="pill"><i class="ic drop"></i>اشرب <span id="qWater">0</span></button>
+    <button id="eatBtn" class="pill"><i class="ic food"></i>كل <span id="qDates">0</span></button>
+  </div>
+
+  <div id="actions">
+    <button id="actBtn" class="act big" disabled><span id="actLabel">اجمع</span></button>
+    <button id="jumpBtn" class="act">قفز</button>
+    <button id="runBtn" class="act small">ركض</button>
+  </div>
+
+  <div id="stickZone"></div>
+  <div id="stick"><div id="stickKnob"></div></div>
+
+  <div id="bag" class="panel" hidden>
+    <div class="panelHead"><h2>الحقيبة</h2><button id="bagClose" class="x" aria-label="إغلاق">×</button></div>
+    <div id="bagGrid"></div>
+    <p class="hint">اقترب من نخلة أو شجرة أو صخرة أو ماء واضغط زر الجمع.</p>
+  </div>
+
+  <div id="dead" class="screen" hidden>
+    <div class="card">
+      <h2>أنهكتك الصحراء</h2>
+      <p class="sub">فقدت ما في حقيبتك. احرص على الماء والطعام هذه المرة.</p>
+      <button id="respawnBtn" class="primary">ابدأ من جديد</button>
+    </div>
+  </div>
+</div>
+
+<div id="help" hidden>WASD للحركة · Shift للركض · Space للقفز · E للجمع · Q للشرب · F للأكل · I للحقيبة · Enter للدردشة · اسحب بالفأرة لتدوير الكاميرا</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

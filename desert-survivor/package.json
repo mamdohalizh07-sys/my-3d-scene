@@ -1,0 +1,21 @@
+{
+  "name": "desert-survivor-online",
+  "version": "0.1.0",
+  "description": "لعبة بقاء جماعية ثلاثية الأبعاد في الصحراء السعودية",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

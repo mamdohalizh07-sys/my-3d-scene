@@ -18,3 +18,8 @@
 البحر، والأعمدة، وقطع الجسر، والردميات، والجزيرة، كلها مبنية بالكود.
 
 > ملاحظة: `worker1.glb` ناقص (انقطع أثناء الرفع)، فالمشهد يستخدم `worker2.glb` مكانه لين ينرفع الملف كامل.
+
+---
+
+## 🎮 DESERT SURVIVOR ONLINE
+لعبة بقاء جماعية ثلاثية الأبعاد في مجلد [`desert-survivor/`](desert-survivor/README.md) — تشغيلها: `cd desert-survivor && npm install && npm start`.
