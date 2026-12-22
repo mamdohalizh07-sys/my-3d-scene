@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ROOM 404 – الغرفة المفقودة</title>
+<meta name="claude:search" content="ROOM 404، لعبة غرفة هروب (Escape Room) عربية من ما وراء MA WARA. يدور اللاعب بنظره 360 درجة في غرفة فندق قديمة واقعية، يحل عشرة ألغاز مترابطة خلال ثلاثين دقيقة، ويجمع الأدلة ليصل إلى واحدة من ثلاث نهايات. أجواء مظلمة بورق جدران أحمر ومصباح بنفسجي وهاتف وخزنة.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0e10">
+<meta name="description" content="لعبة غرفة هروب عربية سينمائية من ما وراء | MA WARA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ROOM 404">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" type="image/png" href="assets/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-bk" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+<symbol id="i-dn" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+<symbol id="i-ps" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+<symbol id="i-fl" viewBox="0 0 24 24"><path d="M12 9.5v3M8 3h8l-1 6v10a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V9zM8.4 6h7.2"/></symbol>
+<symbol id="i-ev" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7.5 13h9"/></symbol>
+<symbol id="i-hi" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></symbol>
+<symbol id="i-lg" viewBox="0 0 20 26"><path d="M1 25V1h18v24" fill="none" stroke="#f1f1ee" stroke-width="2"/><path d="M5 4l9 2.6V25H5z" fill="#e8564e"/><circle cx="11.4" cy="16" r="1.1" fill="#0d0e10"/></symbol>
+</defs></svg>
+
+<main id="game" hidden>
+  <canvas id="gl" aria-label="غرفة الفندق. اسحب لتنظر حولك."></canvas>
+  <div id="flash"></div><div id="spots"></div>
+  <div id="lookhint" hidden><svg viewBox="0 0 60 34" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h52M12 9l-8 8 8 8M48 9l8 8-8 8"/></svg>اسحب لتنظر حولك، والمس النقاط البيضاء</div>
+  <div class="hud" id="top"><button class="ib" id="pau" aria-label="أوقف اللعبة مؤقتاً"><svg class="i"><use href="#i-ps"/></svg></button><div id="timer" class="num" role="timer">30:00</div><span class="brand" aria-label="ما وراء"><svg><use href="#i-lg"/></svg></span></div>
+  <div class="hud" id="bot"><div id="goal"></div><div class="bar"><button class="btn" id="evb"><svg class="i"><use href="#i-ev"/></svg>الأدلة<span class="badge num" id="evn"></span></button><button class="btn" id="hib"><svg class="i"><use href="#i-hi"/></svg>تلميح</button><button class="ib" id="torch" aria-label="المصباح البنفسجي" hidden><svg class="i"><use href="#i-fl"/></svg></button></div></div>
+</main>
+
+<section id="title" class="screen">
+  <div class="bgimg"></div>
+  <div class="brand"><svg><use href="#i-lg"/></svg>ما وراء<i></i><span dir="ltr">MA WARA</span></div>
+  <h1>ROOM 404</h1>
+  <div class="sub">الغرفة المفقودة</div>
+  <p class="pitch">غرفة لا وجود لها في سجل الفندق. عشرة ألغاز، وثلاثون دقيقة، وباب واحد.</p>
+  <div id="loadw"><div id="load"><i></i></div><div id="loadt">تجهيز الغرفة</div></div>
+  <div class="stack" id="menu"></div><div id="fnd"></div>
+</section>
+<div id="say" role="status" aria-live="polite"><p></p></div>
+<script src="js/data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/room.js"></script>
+<script src="js/puzzles.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

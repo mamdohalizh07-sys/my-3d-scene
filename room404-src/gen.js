@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--allow-file-access-from-files']});const p=await b.newPage();p.on('pageerror',e=>console.log(e));await p.goto('file://'+process.cwd()+'/gen.html');await p.waitForFunction('window.done');
+for(const [id,d] of await p.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>[c.id,c.toDataURL('image/png')])))require('fs').writeFileSync('gen/'+id+'.png',Buffer.from(d.split(',')[1],'base64'));await b.close()})()
