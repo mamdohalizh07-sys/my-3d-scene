@@ -275,13 +275,15 @@ def build_film(doc):
 
     # ============================================================ T05: the King, the export, the count (14-16)
     KX, KY = -2600, 600
-    king = add(Print("P03", KX, KY, 2700, rot=-1.2, t_in=W(14, "فتح") - 0.7, label="الملك عبدالعزيز · صورة من الأربعينيات", label_t=W(14, "الملك")))
+    king = add(Print("P03", KX, KY, 2700, rot=-1.2, t_in=W(14, "فتح") - 0.7, label="الملك عبدالعزيز", label_t=W(14, "الملك")))
     add(BigText("1 مايو 1939", KX, KY - 2150, 560, L(14) + 0.5, type_on=0.5, bar=HILITE, bar_h=0.92, rgb=INKY, shadow=False))
+    # the portrait is not from the 1939 opening: say so inside the frame
+    add(BigText("صورة من الأربعينيات", KX + 2380, KY + 500, 230, W(14, "فتح") - 0.6, bar=RED, bar_h=0.92, shadow=False, grunge=False))
     add(XMarker(*rt, "رأس تنورة", W(14, "صمام") - 0.1, side="right", size=0.55, label_size=150))
     add(Route(dh, rt, W(14, "صمام"), dur=1.0, bend=-0.35, width=14))
-    shot(L(14) + 1.1, KX, KY - 700, 0.5, 0.2)
-    shot(W(14, "الملك") + 0.2, KX, KY - 150, 0.62, 0.0)
-    shot(W(14, "بيده") + 0.1, KX, KY - 100, 0.66, -0.2)
+    shot(L(14) + 1.1, KX + 600, KY - 750, 0.5, 0.2)
+    shot(W(14, "الملك") + 0.2, KX + 750, KY - 400, 0.54, 0.0)
+    shot(W(14, "بيده") + 0.1, KX + 800, KY - 300, 0.57, -0.2)
     shot(W(14, "أول"), rt[0] - 180, rt[1] + 130, 1.45, 0.3)
     shot(E(14) + 0.1, rt[0] - 180, rt[1] + 110, 1.55, 0.6)
 
