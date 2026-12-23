@@ -2,3 +2,6 @@ audio/
 out/
 assets/prep/
 fonts/
+__pycache__/
+assets/data/
+sfx_cues.json

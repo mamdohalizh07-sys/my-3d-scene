@@ -1,0 +1,12 @@
+{"maps": [{
+  "name": "ksa",
+  "source": "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json",
+  "object": "countries",
+  "projection": {"type": "albers", "lon0": 45, "lat0": 24, "p1": 18, "p2": 30},
+  "keep": ["Saudi Arabia"],
+  "neighbors": {"source": "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json", "object": "countries",
+    "keep": ["Yemen", "Oman", "United Arab Emirates", "Qatar", "Bahrain", "Kuwait", "Iraq", "Iran", "Jordan", "Syria", "Egypt", "Sudan", "Eritrea", "Ethiopia", "Israel", "Palestine", "Lebanon", "Djibouti", "Somalia"],
+    "clip": [28, 9, 64, 38]},
+  "frame": [32, 14.5, 60, 33.5],
+  "places": {"Dhahran": [26.32, 50.13], "Ras Tanura": [26.64, 50.16], "Riyadh": [24.71, 46.68], "Jeddah": [21.54, 39.17]}
+}]}
