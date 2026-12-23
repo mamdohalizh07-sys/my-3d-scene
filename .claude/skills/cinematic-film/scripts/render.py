@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE))
 
 
 def load_scene(project):
-    path = pathlib.Path(project) / "scene.py"
+    path = pathlib.Path(project) / os.environ.get("FILM_SCENE", "scene.py")
     if not path.exists():
         sys.exit(f"{path} not found (new_project.py makes one)")
     spec = importlib.util.spec_from_file_location("scene", path)
@@ -96,7 +96,10 @@ def main():
     ap.add_argument("--workers", type=int, default=0, help="0 = as many as fit in memory")
     ap.add_argument("--crf", type=int, default=16)
     ap.add_argument("--cues", action="store_true")
+    ap.add_argument("--scene", default="", help="another scene file in the project, e.g. scene_vertical.py for a 1080x1920 cut")
     a = ap.parse_args()
+    if a.scene:
+        os.environ["FILM_SCENE"] = a.scene           # inherited by the spawned workers
     proj = pathlib.Path(a.project).resolve()
 
     if a.cues:

@@ -30,6 +30,7 @@ class WellSection(Item):
     """Cross-section of the well: rock layers, a depth ruler, the bore, the bit, faults, then the oil."""
     z = 8
     HW, BOTTOM = 2150, 1700
+    labels_out = None               # when the fault labels fade (None = they stay)
 
     def __init__(self, t_in, depth_keys, faults, mark_t, zone_t, oil_t, oil_dur):
         super().__init__(t_in)
@@ -142,7 +143,8 @@ class WellSection(Item):
             for w, rgb in ((66, WHITE), (42, (196, 30, 24))):
                 c.drawLine(CX - s, fy - s, CX + s, fy + s, paint(rgb, a * u, stroke=w))
                 c.drawLine(CX + s, fy - s, CX - s, fy + s, paint(rgb, a * u, stroke=w))
-            draw_text(c, res, label, CX + 1130, fy + 75, 260, "cond", WHITE, a * u, 0, "center")
+            la = 1 - ramp(t, self.labels_out, 0.5) if self.labels_out is not None else 1
+            draw_text(c, res, label, CX + 1130, fy + 75, 260, "cond", WHITE, a * u * la, 0, "center")
 
 
 class Gap(Item):

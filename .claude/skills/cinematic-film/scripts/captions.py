@@ -36,15 +36,18 @@ def words_with_times(seg):
     return out
 
 
-def chunks_for(timing, style):
+def chunks_for(timing, style, mx=None):
     """[{'words': [(w, t)], 't0', 't1'}], breaking at punctuation where possible."""
-    mx = MAX_WORDS[style]
+    portrait = mx is not None
+    mx = mx or MAX_WORDS[style]
     out = []
     for seg in timing["segments"]:
         ws = words_with_times(seg)
         cur, line = [], []
         for i, (w, t) in enumerate(ws):
             cur.append((w, t))
+            if portrait and i + 1 < len(ws) and w[-1] not in BREAKS and (i == len(ws) - 2 or ws[i + 1][0][-1] in BREAKS):
+                continue                             # keep the last word of a phrase with its phrase
             if len(cur) >= mx or (w[-1] in BREAKS and len(cur) >= max(2, mx // 2)) or i == len(ws) - 1:
                 line.append({"words": cur, "t0": cur[0][1]}); cur = []
         for a, b in zip(line, line[1:]):
@@ -57,9 +60,12 @@ def chunks_for(timing, style):
 class Captions:
     def __init__(self, style, width, height, timing, fonts_dir=None):
         self.style, self.W, self.H = style, width, height
-        self.k = width / 1920.0
+        # portrait (Shorts, Reels, TikTok): bigger type, fewer words, and above the app's own buttons
+        self.portrait = height > width
+        self.k = width / (850.0 if self.portrait else 1920.0)
+        self.base = 0.70 if self.portrait else None
         self.res = Res(width / 3840.0, None, fonts_dir)
-        self.chunks = chunks_for(timing, style)
+        self.chunks = chunks_for(timing, style, 4 if self.portrait else None)
         self.surface = skia.Surface.MakeRaster(skia.ImageInfo.Make(width, height, skia.ColorType.kRGBA_8888_ColorType, skia.AlphaType.kPremul_AlphaType))
 
     def active(self, t):
@@ -83,12 +89,16 @@ class Captions:
         return txt.upper() if upper else txt
 
     def _highlighter(self, cv, c, t):
-        k = self.k; size = 66 * k; y = self.H * 0.897; f = "cond"
+        k = self.k; size = 66 * k; y = self.H * (self.base or 0.897); f = "cond"
         words = [w.upper() for w, _ in c["words"]]
         gap = size * 0.28
         rtl = is_rtl(" ".join(words))
         widths = [text_width(self.res, w, size, f, 0.03, rtl=rtl) for w in words]
         total = sum(widths) + gap * (len(words) - 1)
+        room = self.W * (0.78 if self.portrait else 0.94)  # portrait: clear of the buttons on the right
+        if total > room:                             # shrink a long chunk to fit the frame
+            q = room / total
+            size, gap, total, widths = size * q, gap * q, total * q, [v * q for v in widths]
         x = self.W / 2 - total / 2
         a = ramp(t, c["t0"] - 0.05, 0.12)
         cur = max(i for i, (_, wt) in enumerate(c["words"]) if wt <= t + 0.02) if t >= c["words"][0][1] else 0
@@ -126,7 +136,7 @@ class Captions:
         if text_width(self.res, txt, size, f) > self.W * 0.7:
             ws = txt.split(); half = len(ws) // 2 + (len(ws) % 2)
             lines = [" ".join(ws[:half]), " ".join(ws[half:])]
-        y0 = self.H * 0.885 - (len(lines) - 1) * size * 1.25
+        y0 = self.H * (self.base or 0.885) - (len(lines) - 1) * size * 1.25
         rtl = is_rtl(txt)
         for i, ln in enumerate(lines):
             y = y0 + i * size * 1.25

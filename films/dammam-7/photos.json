@@ -1,9 +1,50 @@
 {
  "grade": "bw",
  "photos": [
-  {"id": "P01", "what": "بئر الدمام رقم 7 يوم 4 مارس 1938", "kind": "photo", "file": "P01.jpg", "credit": "Unknown photographer, via worldoil.com", "license": "Public domain (Saudi Arabia)", "source": "https://commons.wikimedia.org/wiki/File:Dammam_No._7_on_March_4,_1938.jpg"},
-  {"id": "P02", "what": "بئر الدمام رقم 7، 1938", "kind": "photo", "file": "P02.jpg", "credit": "Unknown photographer, via Aramco Life", "license": "Public domain (Saudi Arabia)", "source": "https://commons.wikimedia.org/wiki/File:Dammam_Well-7,_1938_01.jpg"},
-  {"id": "P03", "what": "الملك عبدالعزيز، صورة رسمية من الأربعينيات (ليست من يوم افتتاح الصمام)", "kind": "photo", "file": "P03.jpg", "credit": "Saudi Press Agency", "license": "Public domain (Saudi Arabia)", "source": "https://commons.wikimedia.org/wiki/File:Official_Portrait_of_King_Abdulaziz.jpg"}
+  {
+   "id": "P01",
+   "what": "بئر الدمام رقم 7 يوم 4 مارس 1938",
+   "kind": "photo",
+   "file": "P01.jpg",
+   "credit": "Unknown photographer, via worldoil.com",
+   "license": "Public domain (Saudi Arabia)",
+   "source": "https://commons.wikimedia.org/wiki/File:Dammam_No._7_on_March_4,_1938.jpg"
+  },
+  {
+   "id": "P02",
+   "what": "بئر الدمام رقم 7، 1938",
+   "kind": "photo",
+   "file": "P02.jpg",
+   "credit": "Unknown photographer, via Aramco Life",
+   "license": "Public domain (Saudi Arabia)",
+   "source": "https://commons.wikimedia.org/wiki/File:Dammam_Well-7,_1938_01.jpg"
+  },
+  {
+   "id": "P03",
+   "what": "الملك عبدالعزيز، صورة رسمية من الأربعينيات (ليست من يوم افتتاح الصمام)",
+   "kind": "photo",
+   "file": "P03.jpg",
+   "credit": "Saudi Press Agency",
+   "license": "Public domain (Saudi Arabia)",
+   "source": "https://commons.wikimedia.org/wiki/File:Official_Portrait_of_King_Abdulaziz.jpg"
+  },
+  {
+   "id": "P02v",
+   "what": "بئر الدمام رقم 7، 1938 (قص طولي)",
+   "kind": "photo",
+   "file": "P02.jpg",
+   "credit": "Unknown photographer, via Aramco Life",
+   "license": "Public domain (Saudi Arabia)",
+   "source": "https://commons.wikimedia.org/wiki/File:Dammam_Well-7,_1938_01.jpg",
+   "crop": [
+    0.13,
+    0,
+    0.68,
+    1
+   ]
+  }
  ],
- "recreations": ["المقطع الجيولوجي للبئر رسم توضيحي مبني بالكود وليس وثيقة أصلية؛ أعماقه من المصادر وطبقاته ومواضع الأعطال عليه تقريبية."]
+ "recreations": [
+  "المقطع الجيولوجي للبئر رسم توضيحي مبني بالكود وليس وثيقة أصلية؛ أعماقه من المصادر وطبقاته ومواضع الأعطال عليه تقريبية."
+ ]
 }

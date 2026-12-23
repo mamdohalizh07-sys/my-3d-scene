@@ -72,7 +72,7 @@ Stop for the user's approval at the four gates (marked **Gate**).
 8. **Draft.** Render the first 30 seconds at 1280x720 with the scratch voice. **Gate:** the user watches it.
 9. **Final voice.** Record it with any TTS or a person (`references/voice.md`). Run split, build, and probes again; nothing in the scene changes.
 10. **Sound.** Run `render.py --cues`, then `build_sfx.py`, then `mix_soundtrack.py`, adding a score if wanted. Read `references/sound.md`.
-11. **Finish.** Do the full render, then `burn_captions.py` and the SRT. Read `references/performance.md` before rendering at 1440p or 4K. Hand over `credits.md` with the film.
+11. **Finish.** Do the full render, then `burn_captions.py` and the SRT. Read `references/performance.md` before rendering at 1440p or 4K. Hand over `credits.md` with the film. For Shorts, Reels or TikTok, write a second scene (`scene_vertical.py`: bigger items, stacked vertically, heroes around 38% of the height) and render it with `--scene scene_vertical.py --size 1080x1920`; portrait captions sit at 70% by themselves.
 
 ## Self-review, every time
 
