@@ -74,7 +74,7 @@ def srt(timing, out):
     lines = []
     for i, c in enumerate(rows, 1):
         lines += [str(i), f"{ts(c['t0'])} --> {ts(min(c['t1'], total))}", " ".join(w for w, _ in c["words"]), ""]
-    pathlib.Path(out).write_text("\n".join(lines))
+    pathlib.Path(out).write_text("\n".join(lines), encoding="utf-8")
     print(f"srt: {out} ({len(rows)} cues)")
 
 
@@ -91,7 +91,7 @@ def main():
     a = ap.parse_args()
     proj = pathlib.Path(a.project).resolve()
     rel = lambda p: p if pathlib.Path(p).is_absolute() else proj / p
-    timing = json.loads((proj / "audio" / "timing.json").read_text())
+    timing = json.loads((proj / "audio" / "timing.json").read_text(encoding="utf-8"))
     out = rel(a.out); out.parent.mkdir(parents=True, exist_ok=True)
     if a.srt_only:
         srt(timing, out); return

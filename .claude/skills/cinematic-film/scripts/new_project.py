@@ -2,6 +2,7 @@
 """Start a cinematic-film project folder from the template (or copy the worked example).
 
   python3 new_project.py my-film --title "The Great Molasses Flood"
+  python3 new_project.py my-film --arabic            # Arabic narration, right-to-left cards and camera
   python3 new_project.py wright-demo --example        # the Wright Flyer film, ready to fetch, voice and render
 
 Layout:
@@ -25,18 +26,19 @@ def main():
     ap.add_argument("folder")
     ap.add_argument("--title", default=None)
     ap.add_argument("--example", action="store_true", help="copy the Wright Flyer example instead of the blank template")
+    ap.add_argument("--arabic", action="store_true", help="start from the Arabic template (right-to-left layout)")
     a = ap.parse_args()
     dst = pathlib.Path(a.folder)
     if dst.exists() and any(dst.iterdir()):
         sys.exit(f"{dst} exists and is not empty")
-    src = SKILL / "assets" / ("wright-flyer" if a.example else "template")
+    src = SKILL / "assets" / ("wright-flyer" if a.example else "template-ar" if a.arabic else "template")
     shutil.copytree(src, dst, dirs_exist_ok=True)
     for sub in ("assets/photos", "assets/prep", "audio/takes", "out"):
         (dst / sub).mkdir(parents=True, exist_ok=True)
     if a.title:
         sp = dst / "script.json"
-        s = json.loads(sp.read_text()); s["title"] = a.title
-        sp.write_text(json.dumps(s, indent=1, ensure_ascii=False) + "\n")
+        s = json.loads(sp.read_text(encoding="utf-8")); s["title"] = a.title
+        sp.write_text(json.dumps(s, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"created {dst} from {src.name}")
     print("next: write script.json, then  make_beats.py -> tts_say.py -> split_takes.py -> build_narration.py")
 

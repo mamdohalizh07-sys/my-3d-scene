@@ -57,6 +57,10 @@ if "skia" in mods:
     for role in FONT_ROLES:
         tf, desc = resolve_typeface(role)
         print(f"     {role:<7} {desc}")
+    try:
+        print(f"     Arabic  {resolve_typeface('label', arabic=True)[1]}")
+    except SystemExit as e:
+        print(f"     Arabic  {e}")
     if any(resolve_typeface(r)[1].startswith("system default") for r in FONT_ROLES):
         print("     -> run get_fonts.py --project <folder> to fetch open-licensed replacements")
 

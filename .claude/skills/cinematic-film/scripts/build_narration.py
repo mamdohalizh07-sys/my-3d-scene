@@ -43,7 +43,7 @@ def main():
     a = ap.parse_args()
     proj = pathlib.Path(a.project)
     adir = proj / "audio"
-    segments = json.loads((adir / "segments.json").read_text())["segments"]
+    segments = json.loads((adir / "segments.json").read_text(encoding="utf-8"))["segments"]
     work = adir / "trimmed"; work.mkdir(exist_ok=True)
 
     for seg in segments:

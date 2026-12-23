@@ -26,6 +26,8 @@ import re
 import subprocess
 import sys
 
+from textlang import COMMAS, count_letters
+
 NOISE_DB = -40        # silence threshold
 MIN_SIL = 0.16        # shortest pause considered a candidate cut (s)
 LPS_TOL = 0.35        # flag a line whose letters/sec is more than 35% off the median
@@ -54,7 +56,7 @@ def silences(path):
 
 def weight(text):
     """Rough speaking-time weight: letters, plus allowances for commas and sentence breaks inside the line."""
-    return len(re.sub(r"[^A-Za-z]", "", text)) + 6 * text.count(",") + 14 * len(re.findall(r"[.!?](?=\s+\S)", text.strip()))
+    return count_letters(text) + 6 * sum(text.count(ch) for ch in COMMAS) + 14 * len(re.findall(r"[.!?؟](?=\s+\S)", text.strip()))
 
 
 def choose_cuts(cands, w, start, end, p0=0.55):
@@ -106,11 +108,11 @@ def main():
     ap.add_argument("--take-gap", type=float, default=1.0, help="silence after the last line of a take (s)")
     a = ap.parse_args()
     proj = pathlib.Path(a.project)
-    script = json.loads((proj / "script.json").read_text())
+    script = json.loads((proj / "script.json").read_text(encoding="utf-8"))
     tdir, odir = proj / "audio" / "takes", proj / "audio" / "lines"
     odir.mkdir(parents=True, exist_ok=True)
     ov = proj / "audio" / "overrides.json"
-    cut_before = json.loads(ov.read_text()).get("cut_before", {}) if ov.exists() else {}
+    cut_before = json.loads(ov.read_text(encoding="utf-8")).get("cut_before", {}) if ov.exists() else {}
 
     report, segments = [], []
     for take in script["takes"]:
@@ -144,7 +146,7 @@ def main():
                  "-ar", "48000", "-ac", "1", str(odir / f"seg{line['id']:02d}.wav")])
             pause = sum(min(e, t1) - max(s, t0) for s, e in sil if e > t0 and s < t1)
             speech = max(0.01, (t1 - t0) - pause)
-            letters = len(re.sub(r"[^A-Za-z]", "", line["spoken"]))
+            letters = count_letters(line["spoken"])
             report.append({"id": line["id"], "take": take["take"], "start": round(t0, 3), "end": round(t1, 3),
                            "speech_s": round(speech, 2), "letters": letters, "lps": round(letters / speech, 2), "text": line["text"]})
             last = i == len(lines) - 1

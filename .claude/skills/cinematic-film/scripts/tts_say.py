@@ -22,6 +22,8 @@ import subprocess
 import sys
 import tempfile
 
+from textlang import script_is_rtl
+
 
 def run(cmd, shell=False):
     r = subprocess.run(cmd, capture_output=True, text=True, shell=shell)
@@ -45,13 +47,15 @@ def main():
     a = ap.parse_args()
 
     proj = pathlib.Path(a.project)
-    script = json.loads((proj / "script.json").read_text())
+    script = json.loads((proj / "script.json").read_text(encoding="utf-8"))
     tdir = proj / "audio" / "takes"; tdir.mkdir(parents=True, exist_ok=True)
     only = {x.strip() for x in a.only.split(",") if x.strip()}
     engine = "cmd" if a.cmd else "say" if shutil.which("say") else "espeak-ng" if shutil.which("espeak-ng") else None
     if engine is None:
         sys.exit("no local voice: install espeak-ng (apt install espeak-ng), or pass --cmd for your TTS, "
                  "or record takes elsewhere and save them as audio/takes/<take>.wav")
+    if a.voice is None and script_is_rtl(script):
+        a.voice = {"say": "Majed", "espeak-ng": "ar"}.get(engine)       # an English voice skips Arabic text
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         for take in script["takes"]:
@@ -71,7 +75,7 @@ def main():
                 cmd = ["espeak-ng", "-m", "-s", str(a.rate), "-w", str(raw)] + (["-v", a.voice] if a.voice else []) + [ssml]
                 run(cmd); to_wav(raw, out)
             else:
-                txt = tmp / f"{name}.txt"; txt.write_text("\n\n".join(lines) + "\n")
+                txt = tmp / f"{name}.txt"; txt.write_text("\n\n".join(lines) + "\n", encoding="utf-8")
                 raw = tmp / f"{name}_raw.wav"
                 run(a.cmd.format(txt=str(txt), out=str(raw)), shell=True)
                 to_wav(raw, out)

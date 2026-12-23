@@ -1,6 +1,6 @@
 ---
 name: cinematic-film
-description: Makes narrated cinematic films entirely from code, on any subject. One continuous camera glides over one designed world of photos, documents, cards, maps with routes and big numbers, with every stamp, highlight and number landing on the narrator's word, then sound effects, an optional score and burned-in captions. For documentaries and history, product launches, brand and founder stories, science and tech explainers, biographies and true crime. Covers the script, voiceover from any TTS split into timed lines, images (archives with their licences, your own photos, AI stills), a beat table, the scene, self-review stills and a memory-safe parallel render. Use for "make a cinematic video about", "documentary about", "explainer video", "launch film", "Vox-style video", "evidence board animation", or turning a story into a video for X, YouTube or TikTok.
+description: Makes narrated cinematic films entirely from code, on any subject. One continuous camera glides over one designed world of photos, documents, cards, maps with routes and big numbers, with every stamp, highlight and number landing on the narrator's word, then sound effects, an optional score and burned-in captions. For documentaries and history, product launches, brand and founder stories, science and tech explainers, biographies and true crime. Covers the script, voiceover from any TTS split into timed lines, images (archives with their licences, your own photos, AI stills), a beat table, the scene, self-review stills and a memory-safe parallel render. Use for "make a cinematic video about", "documentary about", "explainer video", "launch film", "Vox-style video", "evidence board animation", or turning a story into a video for X, YouTube or TikTok. Full Arabic support: فيلم وثائقي، فيديو شرح، فيديو سينمائي.
 ---
 
 # Cinematic film
@@ -30,6 +30,8 @@ Built from a 5:22 documentary about Al Capone, then opened up to any subject. Th
 | `scripts/burn_captions.py` | Burns one of four caption styles into the finished film and writes an SRT |
 
 Needs Python 3.9+, `pip install skia-python numpy pillow` (scipy optional) and ffmpeg. Run `scripts/check_setup.py` first; on Linux or Windows, also run `scripts/get_fonts.py` per project. All commands take `--project <folder>`.
+
+**Arabic:** start with `new_project.py my-film --arabic` and read `references/arabic.md` first. Shaping, right-to-left layout, timing, fonts and captions are handled.
 
 ## Pick the film
 
@@ -86,6 +88,7 @@ Look at the stills before you claim anything works. These are the mistakes that 
 ## Shipped projects
 
 - `assets/template/`: "From Cherry to Cup", a 25 second explainer in the studio look, made of cards, arrows and a counter, with no images. `new_project.py my-film` copies it. Give it a scratch voice and it renders.
+- `assets/template-ar/`: the same explainer in Arabic, laid out right to left. `new_project.py my-film --arabic` copies it.
 - `assets/wright-flyer/`: "Twelve Seconds", a 90 second documentary about the first flight and the $50,000 rival who crashed twice. It uses seven public-domain photos, the US map, two typeset documents and every item type.
 
 ```bash

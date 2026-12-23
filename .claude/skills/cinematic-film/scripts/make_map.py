@@ -45,8 +45,8 @@ def load(src, cache):
             with urllib.request.urlopen(req, timeout=60) as r:
                 p.write_bytes(r.read())
             print(f"downloaded {src} -> {p}")
-        return json.loads(p.read_text())
-    return json.loads(pathlib.Path(src).read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(pathlib.Path(src).read_text(encoding="utf-8"))
 
 
 def name_of(props):
@@ -197,7 +197,7 @@ def main():
     ap.add_argument("--project", required=True)
     a = ap.parse_args()
     proj = pathlib.Path(a.project)
-    spec = json.loads((proj / "map.json").read_text())
+    spec = json.loads((proj / "map.json").read_text(encoding="utf-8"))
     prep = proj / "assets" / "prep"; prep.mkdir(parents=True, exist_ok=True)
     for m in spec["maps"]:
         out = build(m, proj / "assets" / "data")

@@ -19,7 +19,11 @@ import json
 import pathlib
 import re
 
+from textlang import count_letters, is_rtl
+
 LPS = 14.5
+WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+LPS_AR = 9.0         # Arabic leaves short vowels unwritten, so each letter takes longer to say
 
 
 def mmss(s):
@@ -31,9 +35,9 @@ def main():
     ap.add_argument("--project", required=True)
     a = ap.parse_args()
     proj = pathlib.Path(a.project)
-    script = json.loads((proj / "script.json").read_text())
+    script = json.loads((proj / "script.json").read_text(encoding="utf-8"))
     tp = proj / "audio" / "timing.json"
-    timing = {s["id"]: s for s in json.loads(tp.read_text())["segments"]} if tp.exists() else {}
+    timing = {s["id"]: s for s in json.loads(tp.read_text(encoding="utf-8"))["segments"]} if tp.exists() else {}
     lines = [(t["take"], l) for t in script["takes"] for l in t["lines"]]
 
     warn, rows, cursor, max_year = [], [], 0.9, None
@@ -43,7 +47,7 @@ def main():
         if i in timing:
             start, dur = timing[i]["start"], timing[i]["duration"]
         else:
-            dur = len(re.sub(r"[^A-Za-z]", "", l["spoken"])) / LPS
+            dur = count_letters(l["spoken"]) / (LPS_AR if is_rtl(l["spoken"]) else LPS)
             start = cursor
             cursor += dur + l.get("gap_after", 0.45)
         typed = l.get("typed", "") or "--"
@@ -56,16 +60,16 @@ def main():
             warn.append(f"line {i}: no hero (say what the camera is on, even if the previous one holds)")
         if re.search(r"\d", l["spoken"]):
             warn.append(f"line {i}: digits in the spoken text {l['spoken']!r}; write numbers as words")
-        for ph in [p.strip() for p in re.split(r"[+·,;]", typed) if len(p.strip().split()) >= 3]:   # name bars are fine
+        for ph in [p.strip() for p in re.split(r"[+·,;،؛]", typed) if len(p.strip().split()) >= 3]:   # name bars are fine
             if ph.lower() in l["text"].lower():
                 warn.append(f"line {i}: {ph!r} is typed AND spoken word for word; show it one way")
-        years = [int(y) for y in re.findall(r"\b(1[0-9]{3}|20[0-9]{2})\b", l["text"])]
+        years = [int(y) for y in re.findall(r"(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)", l["text"].translate(WESTERN))]
         if take != first_take:
             for y in years:
                 if max_year is not None and y < max_year:
                     warn.append(f"line {i}: {y} steps back in time after {max_year}; after the cold open, story time only moves forward")
                 max_year = y if max_year is None else max(max_year, y)
-    total = json.loads(tp.read_text())["total_duration"] if tp.exists() else cursor + 3.0
+    total = json.loads(tp.read_text(encoding="utf-8"))["total_duration"] if tp.exists() else cursor + 3.0
     src = "timed to audio/timing.json" if timing else "ESTIMATED from letter counts (no voice yet)"
     head = (f"# {script.get('title', proj.name)}: beat table\n\n"
             f"{len(lines)} lines, {mmss(total)} total, {src}.\n\n"
@@ -75,7 +79,7 @@ def main():
     body = "\n".join(rows) + "\n"
     if warn:
         body += "\n## Lint\n\n" + "\n".join(f"- {w}" for w in warn) + "\n"
-    (proj / "beats.md").write_text(head + body)
+    (proj / "beats.md").write_text(head + body, encoding="utf-8")
     print(f"beats.md: {len(lines)} beats, {mmss(total)} ({'timed' if timing else 'estimated'}), {len(warn)} warning(s)")
     for w in warn:
         print("  " + w)

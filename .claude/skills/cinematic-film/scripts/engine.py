@@ -28,6 +28,8 @@ import numpy as np
 import skia
 from PIL import Image, ImageFilter
 
+from textlang import arabic_digits, count_letters, find_word, is_rtl
+
 # ---------------------------------------------------------------- palette
 TEAL = (112, 178, 182)
 RUST = (186, 86, 52)
@@ -48,6 +50,17 @@ FONT_ROLES = {
              ("DejaVu Sans Condensed", 700), ("Impact", 400)],
     "label": [("Avenir Next", 800), ("Montserrat", 800), ("Helvetica Neue", 700), ("Arial", 700), ("DejaVu Sans", 700)],
     "labelm": [("Avenir Next", 700), ("Montserrat", 600), ("Helvetica Neue", 500), ("Arial", 400), ("DejaVu Sans", 400)],
+}
+
+# Arabic faces for the same roles, used for any text with Arabic letters. Override with
+# <project>/fonts/<role>_ar.ttf; get_fonts.py fetches the first choice of each (all OFL).
+AR_FONT_ROLES = {
+    "serif": [("Amiri", 400), ("Noto Naskh Arabic", 400), ("Al Bayan", 400), ("Traditional Arabic", 400)],
+    "mono": [("IBM Plex Sans Arabic", 700), ("Noto Kufi Arabic", 700), ("Courier New", 700)],
+    "hand": [("Aref Ruqaa", 400), ("DecoType Naskh", 400), ("Diwan Thuluth", 400)],
+    "cond": [("Lalezar", 400), ("Cairo", 900), ("Tajawal", 800), ("Arial Black", 900)],
+    "label": [("Tajawal", 800), ("Cairo", 800), ("Geeza Pro", 700), ("Segoe UI", 700), ("Arial", 700)],
+    "labelm": [("Tajawal", 500), ("Cairo", 500), ("Geeza Pro", 400), ("Segoe UI", 400), ("Arial", 400)],
 }
 
 # Looks: the board under everything plus the film finish. A scene picks one with Film(look=...).
@@ -138,11 +151,11 @@ class Doc:
         if not tp.exists():
             raise SystemExit(f"{tp} not found: record a voice (or a scratch track with tts_say.py), "
                              "then run split_takes.py and build_narration.py first")
-        self.timing = json.loads(tp.read_text())
+        self.timing = json.loads(tp.read_text(encoding="utf-8"))
         self.seg = {s["id"]: s for s in self.timing["segments"]}
         self.duration = self.timing["total_duration"]
         mp = self.prep / "photos" / "meta.json"
-        self.meta = json.loads(mp.read_text()) if mp.exists() else {}
+        self.meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
 
     def L(self, i):
         """Start of narration line i (seconds)."""
@@ -154,18 +167,14 @@ class Doc:
 
     def W(self, i, word, nth=0):
         """When `word` is spoken in line i, by its letter share of the line (pauses spread evenly).
-        Search the SPOKEN text: "1929" is spoken "nineteen twenty-nine", so ask for "nineteen"."""
+        Search the SPOKEN text: "1929" is spoken "nineteen twenty-nine", so ask for "nineteen".
+        Arabic matches with or without tashkeel, whole words first."""
         vo = self.seg[i]["vo"]
-        letters = re.sub(r"[^a-z]", "", vo.lower())
-        idx, start = -1, 0
-        for _ in range(nth + 1):
-            idx = vo.lower().find(word.lower(), start); start = idx + 1
-            if idx < 0:
-                break
+        idx = find_word(vo, word, nth)
         if idx < 0:
             raise ValueError(f"{word!r} (occurrence {nth}) is not in the spoken text of line {i}: {vo!r}")
-        before = len(re.sub(r"[^a-z]", "", vo[:idx].lower()))
-        return self.L(i) + (self.E(i) - self.L(i)) * before / max(1, len(letters)) + 0.04
+        before = count_letters(vo[:idx])
+        return self.L(i) + (self.E(i) - self.L(i)) * before / max(1, count_letters(vo)) + 0.04
 
     def on(self, pr, fx, fy):
         """World point at a fractional position (0..1, 0..1) inside a print's image area."""
@@ -182,7 +191,7 @@ class Doc:
         p = self.prep / f"map_{name}.json"
         if not p.exists():
             raise SystemExit(f"{p} not found: add the map to map.json and run make_map.py")
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- resources
@@ -197,7 +206,7 @@ class Res:
         self.screen_scale = 1.0
         self.view = skia.Rect.MakeXYWH(-80000, -60000, 160000, 120000)
         mp = self.prep / "photos" / "meta.json" if self.prep else None
-        self.meta = json.loads(mp.read_text()) if mp and mp.exists() else {}
+        self.meta = json.loads(mp.read_text(encoding="utf-8")) if mp and mp.exists() else {}
 
     def image(self, key, max_side=None):
         if key not in self.imgs:
@@ -217,6 +226,33 @@ class Res:
             self.tf[name] = resolve_typeface(name, self.fonts_dir)[0]
         return self.tf[name]
 
+    def paragraph(self, name, size, text, p=None):
+        """One shaped right-to-left line (HarfBuzz joining, bidi for Latin words and numbers inside it)."""
+        tl = skia.textlayout
+        text = re.sub(r"°(?=\s*م)", "\u200f°", text)       # 200°م: keep the degree sign between number and unit
+        if ("ar", name) not in self.cache:
+            prov = tl.TypefaceFontProvider()
+            prov.registerTypeface(resolve_typeface(name, self.fonts_dir, arabic=True)[0], "main")
+            spare = skia.FontMgr.RefDefault().matchFamilyStyleCharacter("", skia.FontStyle.Normal(), ["ar"], 0x0628)
+            if spare is not None:                          # any glyph the chosen face lacks
+                prov.registerTypeface(spare, "spare")
+            fc = tl.FontCollection(); fc.setDefaultFontManager(prov)
+            self.cache["ar", name] = fc
+        st = tl.TextStyle(); st.setFontSize(size); st.setFontFamilies(["main", "spare"])
+        st.setForegroundPaint(p or paint())
+        ps = tl.ParagraphStyle(); ps.setTextStyle(st)
+        b = tl.ParagraphBuilder.make(ps, self.cache["ar", name], skia.Unicodes.ICU.Make())
+        b.pushStyle(st); b.addText(f"\u2067{text}\u2069")    # isolate: right-to-left base direction
+        para = b.Build(); para.layout(1e7)
+        return para
+
+    def shaped_width(self, name, size, text):
+        """Width of a right-to-left line, measured once at a reference size."""
+        k = ("arw", name, text)
+        if k not in self.cache:
+            self.cache[k] = self.paragraph(name, 200, text).LongestLine / 200 if text.strip() else 0.0
+        return self.cache[k] * size
+
     def wear(self):
         """Speckle mask that distresses type and stamps (alpha = where ink is knocked out)."""
         if "wear" not in self.imgs:
@@ -233,8 +269,36 @@ class Res:
         return f
 
 
-def resolve_typeface(role, fonts_dir=None):
+def set_weight(tf, want):
+    """A variable font opened from a file starts at its default weight (Cairo: light); move it to `want`."""
+    for ax in tf.getVariationDesignParameters() or []:
+        if ax.tag == int.from_bytes(b"wght", "big"):
+            pos = skia.FontArguments.VariationPosition
+            coords = pos.Coordinates([pos.Coordinate(ax.tag, max(ax.min, min(ax.max, want)))])
+            where = pos(coords)                            # skia keeps pointers: hold both until the clone is made
+            args = skia.FontArguments(); args.setVariationDesignPosition(where)
+            return tf.makeClone(args) or tf
+    return tf
+
+
+def resolve_typeface(role, fonts_dir=None, arabic=False):
     """(typeface, description) for a font role: project override file, then the candidates, then the default."""
+    if arabic:
+        cands = AR_FONT_ROLES.get(role, [])
+        for ext in (".ttf", ".otf"):
+            p = pathlib.Path(fonts_dir) / f"{role}_ar{ext}" if fonts_dir else None
+            tf = skia.Typeface.MakeFromFile(str(p)) if p and p.exists() else None
+            if tf:
+                return set_weight(tf, cands[0][1] if role != "cond" else 900), f"{p.name} (project file)"
+        mgr = skia.FontMgr.RefDefault()
+        for fam, weight in cands:
+            tf = mgr.matchFamilyStyle(fam, skia.FontStyle(weight, 5, skia.FontStyle.kUpright_Slant))
+            if tf is not None and tf.getFamilyName().lower() == fam.lower() and tf.unicharToGlyph(0x0628):
+                return tf, f"{fam} {weight}"
+        tf = mgr.matchFamilyStyleCharacter("", skia.FontStyle.Bold() if role in ("cond", "label", "mono") else skia.FontStyle.Normal(), ["ar"], 0x0628)
+        if tf is None:
+            raise SystemExit("no Arabic font on this machine: run get_fonts.py --project <folder> --arabic")
+        return tf, f"system default ({tf.getFamilyName()}): run get_fonts.py --arabic"
     if fonts_dir:
         for ext in (".ttf", ".otf"):
             p = pathlib.Path(fonts_dir) / f"{role}{ext}"
@@ -268,14 +332,29 @@ def paint(rgb=(0, 0, 0), a=1.0, stroke=None, blur=None, aa=True):
     return p
 
 
-def draw_text(c, res, text, x, y, size, font="serif", rgb=CREAM, a=1.0, track=0.0, align="left", reveal=None):
-    """Draw text with letter tracking (em fraction). reveal=n draws only the first n characters."""
+def draw_text(c, res, text, x, y, size, font="serif", rgb=CREAM, a=1.0, track=0.0, align="left", reveal=None, blur=None, rtl=None):
+    """Draw text with letter tracking (em fraction). reveal=n draws only the first n characters.
+    Text with Arabic letters (or rtl=True) is shaped as one joined line in the role's Arabic face: tracking
+    is ignored, because it would break the joins, and reveal wipes in from the right."""
+    if is_rtl(text) if rtl is None else rtl:
+        total = res.shaped_width(font, size, text)
+        x0 = x - total / 2 if align == "center" else x - total if align == "right" else x
+        done = 1.0 if reveal is None else clamp(int(reveal) / max(1, len(text)))
+        if done <= 0:
+            return total
+        para = res.paragraph(font, size, text, paint(rgb, a, blur=blur))
+        c.save()
+        if done < 1:
+            c.clipRect(skia.Rect.MakeLTRB(x0 + total * (1 - done), y - size * 2, x0 + total + size, y + size * 1.5))
+        para.paint(c, x0, y - para.AlphabeticBaseline)
+        c.restore()
+        return total
     f = res.font(font, size)
     widths = f.getWidths(f.textToGlyphs(text))
     gap = track * size
     total = sum(widths) + gap * (len(text) - 1)
     x0 = x - total / 2 if align == "center" else x - total if align == "right" else x
-    p = paint(rgb, a)
+    p = paint(rgb, a, blur=blur)
     n = len(text) if reveal is None else int(reveal)
     cx = x0
     for i, ch in enumerate(text):
@@ -286,7 +365,9 @@ def draw_text(c, res, text, x, y, size, font="serif", rgb=CREAM, a=1.0, track=0.
     return total
 
 
-def text_width(res, text, size, font="serif", track=0.0):
+def text_width(res, text, size, font="serif", track=0.0, rtl=None):
+    if is_rtl(text) if rtl is None else rtl:
+        return res.shaped_width(font, size, text)
     f = res.font(font, size)
     return sum(f.getWidths(f.textToGlyphs(text))) + track * size * (len(text) - 1)
 
@@ -421,16 +502,17 @@ def draw_pin(c, x, y, r=34, rgb=(176, 30, 26), a=1.0):
 
 
 def draw_label(c, res, text, x, y, a=1.0, size=128, rot=0.0, reveal=1.0, rgb=(176, 24, 20), text_rgb=(250, 246, 238)):
-    """Name label: a colour bar with condensed caps; the bar wipes in left to right."""
+    """Name label: a colour bar with condensed caps; the bar wipes in from the side the text starts."""
     tw = text_width(res, text, size, "cond", 0.06)
     pad = size * 0.45
-    W, H = tw + 2 * pad, size * 1.25
+    W, H = tw + 2 * pad, size * (1.45 if is_rtl(text) else 1.25)      # Arabic letters drop below the line
     c.save(); c.translate(x, y); c.rotate(rot)
     u = ease_out_cubic(clamp(reveal))
-    c.drawRect(skia.Rect.MakeXYWH(-W / 2 + 8, 12, W * u, H), paint((0, 0, 0), 0.45 * a, blur=10))
-    c.drawRect(skia.Rect.MakeXYWH(-W / 2, 0, W * u, H), paint(rgb, a))
-    c.save(); c.clipRect(skia.Rect.MakeXYWH(-W / 2, 0, W * u, H))
-    draw_text(c, res, text, 0, H * 0.8, size, "cond", text_rgb, a, 0.06, "center")
+    bx = W / 2 - W * u if is_rtl(text) else -W / 2
+    c.drawRect(skia.Rect.MakeXYWH(bx + 8, 12, W * u, H), paint((0, 0, 0), 0.45 * a, blur=10))
+    c.drawRect(skia.Rect.MakeXYWH(bx, 0, W * u, H), paint(rgb, a))
+    c.save(); c.clipRect(skia.Rect.MakeXYWH(bx, 0, W * u, H))
+    draw_text(c, res, text, 0, H * (0.7 if is_rtl(text) else 0.8), size, "cond", text_rgb, a, 0.06, "center")
     c.restore(); c.restore()
 
 
@@ -616,11 +698,13 @@ class StringLine(Item):
 
 class PenMark(Item):
     """Hand-drawn mark revealed as it is drawn, timed to land on the spoken word.
-    kind: ellipse | underline | strike | arrow | highlight (yellow marker, multiply blend)."""
+    kind: ellipse | underline | strike | arrow | highlight (yellow marker, multiply blend).
+    rtl=True draws it from right to left (marks on Arabic text; an arrow then points left)."""
     z = 50
 
-    def __init__(self, kind, x, y, w, h=0, t_in=0.0, dur=0.6, width=12, seed=1, rot=0.0, t_out=None, z=None, rgb=(160, 22, 20), sfx=True):
+    def __init__(self, kind, x, y, w, h=0, t_in=0.0, dur=0.6, width=12, seed=1, rot=0.0, t_out=None, z=None, rgb=(160, 22, 20), rtl=False, sfx=True):
         super().__init__(t_in, t_out, z, sfx)
+        self.rtl = rtl
         self.kind, self.x, self.y, self.w, self.h, self.dur, self.wd, self.rot, self.rgb = kind, x, y, w, h, dur, width, rot, rgb
         rng = np.random.default_rng(seed)
         p = skia.Path()
@@ -653,6 +737,8 @@ class PenMark(Item):
         if u <= 0 or a <= 0:
             return
         c.save(); c.translate(self.x, self.y); c.rotate(self.rot)
+        if self.rtl:
+            c.scale(-1, 1)
         seg = partial_path(self.p, u)
         if self.kind == "highlight":
             hp = paint(HILITE, 0.62 * a, stroke=self.wd); hp.setStrokeCap(skia.Paint.kButt_Cap)
@@ -732,7 +818,7 @@ class Stamp(Item):
         c.saveLayerAlpha(None, int(235 * a))
         r = skia.RRect.MakeRectXY(skia.Rect.MakeXYWH(-W / 2, -H / 2, W, H), 18, 18)
         c.drawRRect(r, paint(self.rgb, 1, stroke=self.size * 0.09))
-        draw_text(c, res, self.text, 0, self.size * 0.36, self.size, "cond", self.rgb, 1, 0.05, "center")
+        draw_text(c, res, self.text, 0, self.size * (0.25 if is_rtl(self.text) else 0.36), self.size, "cond", self.rgb, 1, 0.05, "center")
         wp = skia.Paint(); wp.setBlendMode(skia.BlendMode.kDstOut)
         c.drawImageRect(res.wear(), skia.Rect.MakeXYWH(-W / 2, -H / 2, W, H), SAMPLING, wp)
         c.restore(); c.restore()
@@ -769,8 +855,11 @@ class BigText(Item):
         tw0 = text_width(res, self.text, self.size, self.font, tr)
         if self.bar is not None:
             bu = ease_out_cubic(ramp(t, self.t_in - 0.1, 0.35))
-            bh = self.size * self.bar_h
-            c.drawRect(skia.Rect.MakeXYWH(self.x - tw0 / 2 - self.size * 0.15, self.y + self.size * 0.063 - bh, (tw0 + self.size * 0.3) * bu, bh),
+            bh = self.size * self.bar_h; bw = tw0 + self.size * 0.3
+            bx = self.x + bw / 2 - bw * bu if is_rtl(self.text) else self.x - bw / 2
+            drop = 0.4 if is_rtl(self.text) and self.bar_h > 0.7 else 0.063     # a full block also covers Arabic descenders
+            bh += self.size * (drop - 0.063)
+            c.drawRect(skia.Rect.MakeXYWH(bx, self.y + self.size * drop - bh, bw * bu, bh),
                        paint(self.bar, 0.92 * self.fade(t)))
         if self.grunge:
             c.saveLayerAlpha(None, 255)
@@ -781,7 +870,7 @@ class BigText(Item):
         tw = draw_text(c, res, self.text, self.x, self.y, self.size, self.font, self.rgb, a, tr, "center", reveal)
         if self.grunge:
             wp = skia.Paint(); wp.setBlendMode(skia.BlendMode.kDstOut)
-            c.drawImageRect(res.wear(), skia.Rect.MakeXYWH(self.x - tw / 2 - 20, self.y - self.size, tw + 40, self.size * 1.15), SAMPLING, wp)
+            c.drawImageRect(res.wear(), skia.Rect.MakeXYWH(self.x - tw / 2 - 20, self.y - self.size, tw + 40, self.size * (1.6 if is_rtl(self.text) else 1.15)), SAMPLING, wp)
             c.restore()
         if self.rules:
             ru = ease_out_cubic(ramp(t, self.t_in + 0.2, 0.9))
@@ -798,10 +887,11 @@ class Counter(Item):
     z = 70
 
     def __init__(self, x, y, size, value, t_in, dur=1.3, prefix="", suffix="", caption=None, rgb=WHITE, t_out=None,
-                 font="cond", start=0, sfx=True):
+                 font="cond", start=0, digits="latin", sfx=True):
         super().__init__(t_in, t_out, None, sfx)
         self.x, self.y, self.size, self.value, self.dur = x, y, size, value, dur
         self.prefix, self.suffix, self.caption, self.rgb, self.font, self.start = prefix, suffix, caption, rgb, font, start
+        self.digits = digits                               # "arabic" shows ١٢٣ instead of 123
 
     def bounds(self, res):
         r = self.size * 6
@@ -816,11 +906,13 @@ class Counter(Item):
             return
         u = ease_out_cubic(ramp(t, self.t_in, self.dur))
         v = int(round(self.start + (self.value - self.start) * u))
-        txt = f"{self.prefix}{v:,}{self.suffix}"
+        num = arabic_digits(f"{v:,}") if self.digits == "arabic" else f"{v:,}"
+        txt = f"{self.prefix}{num}{self.suffix}"
+        rtl = self.digits == "arabic" or is_rtl(txt)       # Arabic-Indic numerals come from the Arabic face
         c.saveLayerAlpha(None, 255)
-        tw = draw_text(c, res, txt, self.x, self.y, self.size, self.font, self.rgb, a, 0.03, "center")
+        tw = draw_text(c, res, txt, self.x, self.y, self.size, self.font, self.rgb, a, 0.03, "center", rtl=rtl)
         wp = skia.Paint(); wp.setBlendMode(skia.BlendMode.kDstOut)
-        c.drawImageRect(res.wear(), skia.Rect.MakeXYWH(self.x - tw / 2 - 20, self.y - self.size, tw + 40, self.size * 1.15), SAMPLING, wp)
+        c.drawImageRect(res.wear(), skia.Rect.MakeXYWH(self.x - tw / 2 - 20, self.y - self.size, tw + 40, self.size * (1.6 if rtl else 1.15)), SAMPLING, wp)
         c.restore()
         if self.caption:
             ca = ramp(t, self.t_in + self.dur * 0.6, 0.4) * self.fade(t)
@@ -841,6 +933,7 @@ class PaperDoc(Item):
         self.row_start, self.pin, self.exit_vec = row_start, pin, exit_vec
         rng = np.random.default_rng(seed)
         self.lens = [rng.uniform(0.55, 0.97) for _ in range(rows)]
+        self.rtl = is_rtl(sentence) or (not sentence and any(is_rtl(h_[0]) for h_ in self.header))
         self.sent_lines = []
 
     def bounds(self, res):
@@ -855,7 +948,7 @@ class PaperDoc(Item):
             line = ""; maxw = self.w * 0.8
             for wd in self.sentence.split():
                 trial = (line + " " + wd).strip()
-                if text_width(res, trial, self.ssize, "serif") > maxw and line:
+                if text_width(res, trial, self.ssize, "serif", rtl=self.rtl) > maxw and line:
                     self.sent_lines.append(line); line = wd
                 else:
                     line = trial
@@ -866,7 +959,8 @@ class PaperDoc(Item):
         """(world point at the left of sentence line i, its width) for placing pen marks."""
         lines = self.wrap(res)
         y = -self.h / 2 + self.h * self.row_start + (self.srow + i) * self.row_gap
-        return rot_point(self.x, self.y, -self.w * 0.4, y, self.rot), text_width(res, lines[i], self.ssize, "serif")
+        tw = text_width(res, lines[i], self.ssize, "serif", rtl=self.rtl)
+        return rot_point(self.x, self.y, self.w * 0.4 - tw if self.rtl else -self.w * 0.4, y, self.rot), tw
 
     def phrase_spans(self, res, phrase):
         """[(world centre, width)] of `phrase` in the sentence block, one span per wrapped line it covers:
@@ -880,8 +974,12 @@ class PaperDoc(Item):
         for i, ln in enumerate(lines):
             a, b = max(k, pos), min(k + len(phrase), pos + len(ln))
             if a < b:
-                x0 = -self.w * 0.4 + text_width(res, ln[:a - pos], self.ssize, "serif")
-                pw = text_width(res, ln[a - pos:b - pos].strip(), self.ssize, "serif")
+                pw = text_width(res, ln[a - pos:b - pos].strip(), self.ssize, "serif", rtl=self.rtl)
+                if self.rtl:       # measured from the right edge; what is before = the line minus the rest of it
+                    before = text_width(res, ln, self.ssize, "serif", rtl=True) - text_width(res, ln[a - pos:], self.ssize, "serif", rtl=True)
+                    x0 = self.w * 0.4 - before - pw
+                else:
+                    x0 = -self.w * 0.4 + text_width(res, ln[:a - pos], self.ssize, "serif")
                 y = -self.h / 2 + self.h * self.row_start + (self.srow + i) * self.row_gap
                 spans.append((rot_point(self.x, self.y, x0 + pw / 2, y, self.rot), pw))
             pos += len(ln) + 1
@@ -912,9 +1010,11 @@ class PaperDoc(Item):
         for i in range(self.rows):
             yy = -H / 2 + H * self.row_start + i * self.row_gap
             if lines and self.srow <= i < self.srow + len(lines):
-                draw_text(c, res, lines[i - self.srow], -W * 0.4, yy + self.ssize * 0.3, self.ssize, "serif", INK, a)
+                draw_text(c, res, lines[i - self.srow], W * 0.4 if self.rtl else -W * 0.4, yy + self.ssize * 0.3, self.ssize, "serif",
+                          INK, a, align="right" if self.rtl else "left", rtl=self.rtl)
                 continue
-            c.drawLine(-W * 0.4, yy, -W * 0.4 + W * 0.8 * self.lens[i], yy, paint((150, 140, 124), 0.55 * a, stroke=self.row_gap * 0.22))
+            sgn = -1 if self.rtl else 1
+            c.drawLine(-W * 0.4 * sgn, yy, (-W * 0.4 + W * 0.8 * self.lens[i]) * sgn, yy, paint((150, 140, 124), 0.55 * a, stroke=self.row_gap * 0.22))
         if self.pin:
             draw_pin(c, 0, -H / 2 + H * 0.035, r=max(26, 0.02 * W), a=a)
         c.restore()
@@ -952,18 +1052,20 @@ class Card(Item):
         c.save(); c.translate(0, 26); c.drawRRect(rr, paint((0, 0, 0), 0.3 * a, blur=40)); c.restore()
         c.drawRRect(rr, paint(self.rgb, a))
         pad = W * 0.08
+        rtl = is_rtl(self.title) or any(is_rtl(ln) for ln in self.lines)
+        tx, al = (W / 2 - pad, "right") if rtl else (-W / 2 + pad, "left")      # Arabic cards read from the right edge
         if self.accent:
             c.save(); c.clipRRect(rr, skia.ClipOp.kIntersect, True)
-            c.drawRect(skia.Rect.MakeXYWH(-W / 2, -H / 2, W * 0.035, H), paint(self.accent, a))
+            c.drawRect(skia.Rect.MakeXYWH(W / 2 - W * 0.035 if rtl else -W / 2, -H / 2, W * 0.035, H), paint(self.accent, a))
             c.restore()
         y = -H / 2 + pad + self.ts * 0.85
         if self.title:
-            draw_text(c, res, self.title, -W / 2 + pad, y, self.ts, "label", self.text_rgb, a, 0.0)
+            draw_text(c, res, self.title, tx, y, self.ts, "label", self.text_rgb, a, 0.0, al)
             y += self.ts * 0.55
         for i, ln in enumerate(self.lines):
             la = a * ramp(t, self.t_in + 0.25 + 0.12 * i, 0.3)
             y += self.bs * 1.45
-            draw_text(c, res, ln, -W / 2 + pad, y, self.bs, "labelm", self.text_rgb, la * 0.85, 0.0)
+            draw_text(c, res, ln, tx, y, self.bs, "labelm", self.text_rgb, la * 0.85, 0.0, al)
         c.restore()
 
 
@@ -994,6 +1096,9 @@ class Ledger(Item):
         s = 1 + 0.35 * (1 - ease_out_cubic(u))
         w = self.w; h = w * 1.32
         c.save(); c.translate(self.x, self.y); c.rotate(self.rot + 5 * (1 - u)); c.scale(s, s)
+        flip = is_rtl(self.label)                          # an Arabic book has its spine on the right
+        if flip:
+            c.scale(-1, 1)
         off = 30 + 120 * (1 - u)
         c.drawRect(skia.Rect.MakeXYWH(-w / 2 + off * 0.3, -h / 2 + off, w, h), paint((0, 0, 0), 0.6 * a, blur=30 + 60 * (1 - u)))
         c.drawRect(skia.Rect.MakeXYWH(-w / 2 + 10, -h / 2 + 8, w - 4, h - 4), paint((214, 204, 184), a))
@@ -1011,6 +1116,8 @@ class Ledger(Item):
         lx, ly = w * 0.06, -h * 0.22
         paper_fill(c, res, skia.Rect.MakeXYWH(lx - lw / 2, ly - lh / 2, lw, lh), a, 0.6)
         c.drawRect(skia.Rect.MakeXYWH(lx - lw / 2 + 10, ly - lh / 2 + 10, lw - 20, lh - 20), paint(INK, 0.7 * a, stroke=4))
+        if flip:
+            c.scale(-1, 1); lx = -lx
         draw_text(c, res, self.label, lx, ly + lh * 0.14, lh * 0.36 * min(1, 6 / max(1, len(self.label))), "serif", INK, a, 0.2, "center")
         c.restore()
 
@@ -1043,7 +1150,8 @@ class OpenLedger(Item):
         x0 = self.w / 2 * 0.06; y = self.row_y(self.erow) + size * 0.1
         full = text_width(res, self.entry, size, "hand")
         tail = text_width(res, words, size, "hand")
-        return rot_point(self.x, self.y, x0 + full - tail / 2, y - size * 0.25, self.rot), tail
+        cx = self.w / 2 * 0.94 - full + tail / 2 if is_rtl(self.entry) else x0 + full - tail / 2
+        return rot_point(self.x, self.y, cx, y - size * 0.25, self.rot), tail
 
     def draw(self, c, res, t):
         u = ramp(t, self.t_in, 0.45)
@@ -1076,7 +1184,9 @@ class OpenLedger(Item):
                 c.drawLine(px0 + pw * 0.2, yy, px0 + pw * d1, yy, paint((70, 60, 50), 0.32 * a, stroke=7))
                 c.drawLine(px0 + pw * 0.69, yy, px0 + pw * d2, yy, paint((70, 60, 50), 0.32 * a, stroke=7))
         size = H * 0.072
-        draw_text(c, res, self.entry, W / 2 * 0.06, self.row_y(self.erow) + size * 0.1, size, "hand", (22, 20, 40), a)
+        rtl = is_rtl(self.entry)
+        draw_text(c, res, self.entry, W / 2 * (0.94 if rtl else 0.06), self.row_y(self.erow) + size * 0.1, size, "hand", (22, 20, 40), a,
+                  align="right" if rtl else "left")
         c.restore()
 
 
