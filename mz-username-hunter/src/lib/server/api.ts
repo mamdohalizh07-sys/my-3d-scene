@@ -10,7 +10,7 @@ import { getSession, type Session } from "./session";
 export type ErrorCode =
   | "not_configured" | "unauthenticated" | "forbidden" | "suspended" | "bad_request" | "bad_origin"
   | "too_many_requests" | "not_found" | "quota_generate" | "quota_check" | "quota_guest" | "favorites_limit"
-  | "generation_disabled" | "batch_too_large" | "self_change" | "last_admin" | "wrong_password" | "server_error";
+  | "generation_disabled" | "batch_too_large" | "self_change" | "last_admin" | "wrong_password" | "hunt_running" | "server_error";
 
 export class ApiError extends Error {
   constructor(public code: ErrorCode, public status = 400, public details: Record<string, unknown> = {}) {

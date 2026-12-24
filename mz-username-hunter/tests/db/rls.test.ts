@@ -17,6 +17,8 @@ async function makeUser(): Promise<U> {
   const db = connect(env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   await db.auth.signInWithPassword({ email, password: "Passw0rd123" });
   const s = await admin.from("searches").insert({ user_id: data.user.id, platform: "tiktok", length: 4, style: "random", requested: 1 }).select("id").single();
+  const h = await admin.from("hunts").insert({ user_id: data.user.id, search_id: s.data!.id, params: {}, target: 5, status: "done" });
+  if (h.error) throw h.error;
   const r = await admin.rpc("store_results", { p_user: data.user.id, p_search: s.data!.id, p_platform: "tiktok", p_names: ["abcd"], p_scores: [1], p_limit: 1 });
   if (r.error) throw r.error;
   return { id: data.user.id, db, result: r.data[0].id };
@@ -25,8 +27,8 @@ async function makeUser(): Promise<U> {
 beforeAll(async () => { [a, b] = await Promise.all([makeUser(), makeUser()]); });
 afterAll(async () => { await Promise.all([a, b].map((u) => u && admin.auth.admin.deleteUser(u.id))); });
 
-const OWN = ["searches", "results", "subscriptions", "checks", "favorites", "activity_log", "usage_daily", "reports"];
-const SERVER_ONLY = ["error_logs", "admin_audit_log", "app_settings", "provider_state", "rate_limits"];
+const OWN = ["searches", "results", "subscriptions", "checks", "favorites", "activity_log", "usage_daily", "reports", "hunts"];
+const SERVER_ONLY = ["error_logs", "admin_audit_log", "app_settings", "provider_state", "rate_limits", "hunt_runner"];
 
 describe("row level security", () => {
   it("creates a profile and a free subscription on sign-up", async () => {
@@ -74,6 +76,7 @@ describe("row level security", () => {
     ["consume_quota", { p_user: randomUUID(), p_kind: "check", p_amount: 1 }], ["refund_quota", { p_user: randomUUID(), p_kind: "check", p_amount: 1 }],
     ["hit_rate_limit", { p_key: "x", p_limit: 1, p_window_seconds: 60 }], ["admin_stats", {}], ["admin_list_users", { p_search: "", p_limit: 1, p_offset: 0 }],
     ["effective_plan", { p_user: randomUUID() }], ["store_results", { p_user: randomUUID(), p_search: randomUUID(), p_platform: "tiktok", p_names: [], p_scores: [], p_limit: 1 }],
+    ["claim_hunt", { p_seconds: 1 }], ["hunt_progress", { p_hunt: randomUUID() }], ["wake_hunts", {}],
   ])("%s is server-only", async (fn, args) => {
     expect((await a.db.rpc(fn, args)).error?.code).toBe("42501");
     expect((await anon.rpc(fn, args)).error?.code).toBe("42501");
@@ -121,6 +124,15 @@ describe("limits", () => {
     expect(await limit(a.id)).toBe(20);
     expect((await admin.rpc("consume_quota", { p_user: b.id, p_kind: "check", p_amount: 300 })).data[0]).toMatchObject({ granted: 300, quota: 1000000 });
     expect((await admin.from("plans").select("daily_check_limit").eq("id", "pro").single()).data).toEqual({ daily_check_limit: 200 });
+  });
+  it("a hunt goes to one worker at a time and one per user", async () => {
+    const search_id = (await admin.from("searches").select("id").eq("user_id", a.id).limit(1).single()).data!.id;
+    const row = { user_id: a.id, search_id, params: {}, target: 5 };
+    expect((await a.db.from("hunts").insert(row)).error).not.toBeNull();
+    expect((await admin.from("hunts").insert(row)).error).toBeNull();
+    expect((await admin.from("hunts").insert(row)).error?.code).toBe("23505");
+    const claims = await Promise.all(Array.from({ length: 5 }, () => admin.rpc("claim_hunt", { p_seconds: 60 })));
+    expect(claims.flatMap((c) => c.data).filter((h) => h.user_id === a.id)).toHaveLength(1);
   });
   it("deleting the login removes every trace", async () => {
     await admin.auth.admin.deleteUser(b.id);

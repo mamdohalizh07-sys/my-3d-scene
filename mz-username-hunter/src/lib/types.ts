@@ -32,3 +32,12 @@ export interface GuestCheckReply {
 export const GUEST_CHECKS = 10;
 /** Names per request; the browser sends larger selections in slices. */
 export const CHECK_BATCH = 10;
+
+/** How many candidates a background hunt may look for, and when it gives up. */
+export const HUNT_TARGETS = [5, 10, 20, 50] as const;
+export const HUNT_MAX_CHECKED = 2000;
+export interface HuntRow {
+  id: string; search_id: string; target: number; checked: number; found: number;
+  status: "running" | "done"; ending: string | null; waiting: string | null; created_at: string; updated_at: string;
+}
+export interface HuntReply { hunt: HuntRow; rows: ResultRow[] }

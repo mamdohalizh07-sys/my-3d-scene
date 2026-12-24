@@ -1,19 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { generate, generateSchema, LENGTHS, STYLES, type GenerateParams, type Style } from "@/lib/generator";
+import { generate, generateSchema, LENGTHS, STYLES, type Style } from "@/lib/generator";
 import { num } from "@/lib/i18n";
 import { PLATFORMS, RULES, type Platform } from "@/lib/platforms";
-import { GUEST_CHECKS } from "@/lib/types";
-import { AutoHunt, type GenerateReply as Reply } from "./auto-hunt";
+import { GUEST_CHECKS, HUNT_TARGETS, type HuntReply, type ResultRow } from "@/lib/types";
+import { BackgroundHunt } from "./background-hunt";
 import { call, fill, RequestError, useErrorText, useUi } from "./i18n";
 import { GuestNames, NameList } from "./names";
 
 const GUEST_MAX = 20;
 type Length = (typeof LENGTHS)[number];
-const TARGETS = [5, 10, 20, 50];
+interface Reply { searchId: string; results: ResultRow[]; exhausted: boolean; limitedByQuota: boolean; remaining: number }
 
-export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number } }) {
+export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number; hunt: HuntReply | null } }) {
   const { t, locale } = useUi();
   const h = t.hunt;
   const errorText = useErrorText();
@@ -32,9 +32,9 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const [left, setLeft] = useState({ gen: member?.genLeft ?? 0, check: member?.checkLeft ?? 0 });
   const [auto, setAuto] = useState(true);
   const [run, setRun] = useState(0);
-  const [mode, setMode] = useState<"list" | "hunt">("list");
-  const [target, setTarget] = useState(10);
-  const [hunting, setHunting] = useState<{ params: GenerateParams; target: number } | null>(null);
+  const [mode, setMode] = useState<"list" | "hunt">(member?.hunt?.hunt.status === "running" ? "hunt" : "list");
+  const [target, setTarget] = useState<number>(10);
+  const [hunting, setHunting] = useState(member?.hunt ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [guest, setGuest] = useState<{ platform: Platform; names: { username: string; score: number }[] } | null>(null);
@@ -46,6 +46,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const shown = slots.slice(0, length);
   const canHunt = !!member && rules.autoCheck;
   const autoHunt = canHunt && mode === "hunt";
+  const huntRuns = hunting?.hunt.status === "running";
 
   function setSlot(i: number, raw: string) {
     // Pasting a whole word fills the boxes from here on.
@@ -71,11 +72,18 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
       setError(errorText(new RequestError(parsed.error.issues[0].message)));
       return;
     }
-    setHunting(autoHunt ? { params: parsed.data, target } : null);
     if (autoHunt) {
-      setReply(null);
-      setExhausted(false);
-      setRun((n) => n + 1);
+      setBusy(true);
+      try {
+        setHunting((await call<{ latest: HuntReply }>("/api/hunts", "POST", { params: parsed.data, target })).latest);
+        setReply(null);
+        setExhausted(false);
+      } catch (err) {
+        setError(errorText(err));
+        return;
+      } finally {
+        setBusy(false);
+      }
     } else if (!member) {
       const r = generate(parsed.data);
       setRun((n) => n + 1);
@@ -86,6 +94,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
       try {
         const r = await call<Reply>("/api/generate", "POST", parsed.data);
         setReply(r);
+        if (!huntRuns) setHunting(null);
         setExhausted(r.exhausted);
         setLeft((l) => ({ ...l, gen: r.remaining }));
       } catch (err) {
@@ -174,7 +183,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
           <div className="field">
             <label htmlFor="f-target">{t.autoHunt.target}</label>
             <select id="f-target" className="input" value={target} onChange={(e) => setTarget(Number(e.target.value))}>
-              {TARGETS.map((n) => <option key={n} value={n}>{n}</option>)}
+              {HUNT_TARGETS.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             <p className="small muted">{t.autoHunt.cost}</p>
           </div>
@@ -188,7 +197,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
           <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{h.autoCheck}</label>
         )}
         {error && <p className="msg err" role="alert">{error}</p>}
-        <button className="btn primary block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{autoHunt ? t.autoHunt.running : h.working}</> : h.submit}</button>
+        <button className="btn primary block" disabled={busy || (autoHunt && huntRuns)}>{busy || (autoHunt && huntRuns) ? <><span className="spin" aria-hidden="true" />{autoHunt ? t.autoHunt.running : h.working}</> : h.submit}</button>
         <p className="small muted">{member ? fill(h.remaining, { gen: num(left.gen), check: num(left.check) }) : `${fill(h.guestNote, { n: GUEST_MAX })}${guestChecks ? ` ${fill(h.guestChecks, { n: GUEST_CHECKS })}` : ""}`}</p>
       </form>
 
@@ -201,7 +210,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         {reply?.limitedByQuota && <p className="msg warn">{h.limited}</p>}
         {total === 0 ? <p className="msg warn" role="status">{h.none}</p> : exhausted && total !== undefined && <p className="msg">{h.exhausted}</p>}
         {hunting && member && (
-          <AutoHunt key={run} {...hunting} maxBatch={member.maxBatch} onRunning={setBusy} onLeft={(l) => setLeft((x) => ({ ...x, ...l }))} />
+          <BackgroundHunt value={hunting} onChange={setHunting} onLeft={(l) => setLeft((x) => ({ ...x, ...l }))} />
         )}
         {total === undefined && !hunting && <div className="panel empty"><p>{h.empty}</p></div>}
         {!member && !!total && (

@@ -68,7 +68,7 @@ export async function checkAsGuest(admin: SupabaseClient, username: string, take
  * Checks the caller's own results, a few at a time. Quota and log rows are
  * handled once per call, not per name: the database is a long round trip away.
  */
-export async function checkResults(admin: SupabaseClient, userId: string, ids: string[]): Promise<CheckReply> {
+export async function checkResults(admin: SupabaseClient, userId: string, ids: string[], opts: { background?: boolean } = {}): Promise<CheckReply> {
   const [rowsR, settingsR, statesR] = await Promise.all([
     admin.from("results").select(RESULT_COLUMNS).eq("user_id", userId).in("id", ids),
     admin.from("app_settings").select("*").single(),
@@ -115,7 +115,10 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
           return;
         }
         const row = queue.shift()!;
-        if (!(await rateLimit(`provider:${row.platform}`, settings.global_checks_per_minute))) {
+        const pace = settings.global_checks_per_minute;
+        // Hunts leave a quarter of the pace to people checking by hand.
+        if ((opts.background && !(await rateLimit(`provider:${row.platform}:hunts`, Math.ceil(pace * 0.75))))
+          || !(await rateLimit(`provider:${row.platform}`, pace))) {
           // Our own pace limit, not TikTok's: the browser waits and carries on.
           reply.stopped = "busy";
           queue = [];

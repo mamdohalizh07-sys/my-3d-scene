@@ -89,8 +89,13 @@ test("statuses appear by themselves right after generating", async ({ page }) =>
   await admin.auth.admin.deleteUser(u.id);
 });
 
-test("auto hunt goes on until it has enough candidates and shows only those", async ({ page }) => {
+const wake = async (token?: string) => fetch("http://localhost:3000/api/jobs/hunts", {
+  method: "POST", headers: { authorization: `Bearer ${token ?? (await admin.from("hunt_runner").select("secret").single()).data!.secret}` },
+});
+
+test("auto hunt runs on the server and goes on with the page closed", async ({ page }) => {
   await admin.from("provider_state").update({ paused_until: null, page_paused_until: null }).eq("platform", "tiktok");
+  await admin.from("rate_limits").delete().like("key", "provider:%");
   const u = await createUser();
   await admin.from("subscriptions").update({ plan_id: "pro" }).eq("user_id", u.id);
   await login(page, u.email);
@@ -99,22 +104,54 @@ test("auto hunt goes on until it has enough candidates and shows only those", as
   await page.locator("#f-exclude").fill("rpx");
   await page.locator("#f-target").selectOption("20");
   await submitAuto(page);
-  await expect(page.locator('[data-hunt="done"]')).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByText(/انتهى الصيد/)).toBeVisible();
-  const shown = await page.locator(".names .tag.unconfirmed").count();
-  expect(shown).toBeGreaterThanOrEqual(20);
-  await expect(page.locator(".name")).toHaveCount(shown);
-  const { data } = await admin.from("usage_daily").select("checked").eq("user_id", u.id).single();
-  const { count } = await admin.from("results").select("id", { count: "exact", head: true }).eq("user_id", u.id).not("last_checked_at", "is", null);
-  expect(data!.checked).toBe(count);
+  await expect(page.locator("[data-hunt]")).toBeVisible();
+  await page.goto("about:blank");
 
-  // Only names starting with t, all taken: it runs out, says so and shows none.
+  const hunt = async () => (await admin.from("hunts").select("*").eq("user_id", u.id).order("created_at", { ascending: false }).limit(1).single()).data!;
+  await expect.poll(async () => (await hunt()).status, { timeout: 20_000 }).toBe("done");
+  const h = await hunt();
+  expect(h.ending).toBe("reached");
+  expect(h.found).toBeGreaterThanOrEqual(20);
+  const { data } = await admin.from("usage_daily").select("checked").eq("user_id", u.id).single();
+  expect(data!.checked).toBe(h.checked);
+  await page.goto("/ar/hunt");
+  await expect(page.getByText(/انتهى الصيد/)).toBeVisible();
+  await expect(page.locator(".name")).toHaveCount(h.found);
+  await expect(page.locator(".names .tag.taken")).toHaveCount(0);
+
+  // While TikTok is paused the hunt waits, survives, and one hunt at a time is the rule.
+  await admin.from("provider_state").update({ paused_until: new Date(Date.now() + 60_000).toISOString() }).eq("platform", "tiktok");
+  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await submitAuto(page);
+  await expect.poll(async () => (await hunt()).waiting).toBe("paused");
+  await expect(page.locator('[data-hunt="running"]')).toBeVisible();
+  await expect(page.locator(".form button.primary")).toBeDisabled();
+  const again = await page.evaluate(async (params) => (await fetch("/api/hunts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ params, target: 5 }) })).status, (await hunt()).params);
+  expect(again).toBe(409);
+
+  // The wake-up call needs the secret; with it the hunt goes on where it was.
+  expect((await wake("wrong")).status).toBe(401);
+  await admin.from("provider_state").update({ paused_until: null }).eq("platform", "tiktok");
+  await admin.from("hunts").update({ lease_until: new Date().toISOString(), target: 5 }).eq("id", (await hunt()).id);
+  expect(await (await wake()).json()).toEqual({ worked: true });
+  expect((await hunt()).ending).toBe("reached");
+  await expect(page.getByText(/انتهى الصيد/)).toBeVisible();
+  expect(await (await wake()).json()).toEqual({ worked: false });
+
+  // Stopping, and a hunt that runs out of names.
+  await admin.from("provider_state").update({ paused_until: new Date(Date.now() + 60_000).toISOString() }).eq("platform", "tiktok");
+  await submitAuto(page);
+  await page.getByRole("button", { name: "إيقاف" }).click();
+  await expect(page.getByText("أوقفت الصيد.")).toBeVisible();
+  await admin.from("provider_state").update({ paused_until: null }).eq("platform", "tiktok");
+  await page.goto("/ar/hunt");
+  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await page.locator("summary").first().click();
   await page.locator("#f-only").fill("tn");
-  await page.locator("#f-exclude").fill("");
   await page.getByRole("radio", { name: "ثلاثي" }).check();
   await page.getByLabel("الخانة 1").fill("t");
   await submitAuto(page);
-  await expect(page.getByText("هذه كل الأسماء الجديدة التي تطابق شروطك", { exact: false })).toBeVisible();
+  await expect(page.getByText("هذه كل الأسماء الجديدة التي تطابق شروطك", { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".name")).toHaveCount(0);
 
   // A plain list can hide its taken names.

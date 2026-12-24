@@ -77,7 +77,11 @@ npm run dev
    where id = (select id from auth.users where email = 'you@example.com');
    ```
 6. **تأكد من الفحص الحقيقي:** افحص اسماً تعرف أنه محجوز بحساب عام، ويجب أن تظهر «محجوز».
-7. اربط مراقبة التشغيل بـ `/api/health`.
+7. **شغّل الصيد في الخلفية:** قاعدة البيانات توقظ الموقع كل 15 ثانية ما دام هناك صيد مستمر. ضع عنوان موقعك مرة واحدة:
+   ```sql
+   update public.hunt_runner set site_url = 'https://YOUR_DOMAIN';
+   ```
+8. اربط مراقبة التشغيل بـ `/api/health`.
 
 ## الاختبارات
 

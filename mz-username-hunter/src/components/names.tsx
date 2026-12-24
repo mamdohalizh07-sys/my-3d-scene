@@ -20,7 +20,7 @@ function useCopy() {
 }
 
 /** Runs once after the list appears; leaving before that cancels it. */
-export function useAutoStart(on: boolean, start: () => void) {
+function useAutoStart(on: boolean, start: () => void) {
   const run = useEffectEvent(start);
   const [wanted] = useState(on); // later changes of the switch are for the next list
   useEffect(() => {
@@ -34,18 +34,16 @@ export function useAutoStart(on: boolean, start: () => void) {
  * Sends names to be checked, slice by slice, waiting whenever the site-wide pace is used up.
  * Resolves to the reason when the platform asked us to slow down, else null.
  */
-export async function runChecks(ids: string[], o: {
+async function runChecks(ids: string[], o: {
   halted: () => boolean; onReply: (reply: CheckReply) => void;
   onSend?: (ids: string[]) => void; onWait?: (on: boolean) => void;
-  ask?: (send: () => Promise<CheckReply>) => Promise<CheckReply>;
 }): Promise<NoticeReason | null> {
   let queue = ids;
   let waits = 0;
   while (queue.length && !o.halted()) {
     const slice = queue.slice(0, CHECK_BATCH);
     o.onSend?.(slice);
-    const send = () => call<CheckReply>("/api/check", "POST", { ids: slice });
-    const reply = await (o.ask ? o.ask(send) : send());
+    const reply = await call<CheckReply>("/api/check", "POST", { ids: slice });
     o.onReply(reply);
     const answered = new Set(reply.results.map((r) => r.row.id));
     queue = queue.filter((id) => !answered.has(id));
