@@ -94,6 +94,7 @@ export function NameList({ initial, onQuota, dropUnfavorited }: {
     const many = list.length > 1;
     if (many) setProgress({ done: 0, total: list.length });
     let done = 0;
+    let waits = 0;
     try {
       let queue = list.map((r) => r.id);
       while (queue.length && !stop.current) {
@@ -116,6 +117,14 @@ export function NameList({ initial, onQuota, dropUnfavorited }: {
           return;
         }
         if (reply.stopped === "quota") throw new RequestError("quota_check");
+        if (reply.stopped === "busy") {
+          // The site-wide pace resets every minute: wait for it, then go on.
+          if (++waits > 8) throw new RequestError("too_many_requests");
+          if (waits === 1) toast(t.result.pacing);
+          for (let i = 0; i < 20 && !stop.current; i++) await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+        waits = 0;
         if (!answered.size) return;
       }
       if (many && !stop.current) toast(fill(t.result.checkDone, { n: done }));

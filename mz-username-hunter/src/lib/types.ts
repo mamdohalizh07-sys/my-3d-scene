@@ -18,8 +18,8 @@ export type NoticeReason = CheckReason | "cooldown" | "kept_manual";
 export interface CheckReply {
   results: { row: ResultRow; notice: NoticeReason | null; waitSeconds?: number }[];
   remaining: number | null;
-  /** Why some names were left out: no quota, or time to answer the browser. */
-  stopped: "quota" | "time" | null;
+  /** Why some names were left out: no quota, time to answer the browser, or our own pace limit. */
+  stopped: "quota" | "time" | "busy" | null;
 }
 export const RESULT_COLUMNS = "id, platform, username, score, status, method, reason, last_checked_at, created_at";
 export interface GuestCheckReply {
@@ -31,4 +31,4 @@ export interface GuestCheckReply {
 /** Free checks a day for visitors without an account, per network. */
 export const GUEST_CHECKS = 10;
 /** Names per request; the browser sends larger selections in slices. */
-export const CHECK_BATCH = 5;
+export const CHECK_BATCH = 10;

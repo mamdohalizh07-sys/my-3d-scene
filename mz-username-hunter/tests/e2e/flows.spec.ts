@@ -232,6 +232,24 @@ test("snapchat runs in candidate mode and never calls out", async ({ page, reque
   await admin.auth.admin.deleteUser(u.id);
 });
 
+test("a busy site makes the check wait and carry on by itself", async ({ page }) => {
+  const u = await createUser();
+  await login(page, u.email);
+  await page.getByLabel("الخانة 1").fill("n");
+  await page.getByLabel("الخانة 2").fill("a"); // the stub gives other second letters a meaning
+  await page.locator("#f-count").selectOption("20");
+  await submit(page);
+  await expect(page.locator(".name")).toHaveCount(20);
+  let calls = 0;
+  await page.route("**/api/check", (r) => (calls++ ? r.continue() : r.fulfill({ json: { results: [], remaining: 20, stopped: "busy" } })));
+  await page.getByRole("button", { name: "تحقق من 20 اسماً" }).click();
+  await expect(page.locator(".toast")).toContainText("ننتظر قليلاً");
+  await expect(page.locator(".tag.unconfirmed")).toHaveCount(20, { timeout: 25_000 });
+  expect(calls).toBe(3);
+  await expect(page.getByText("0 فحص")).toBeVisible();
+  await admin.auth.admin.deleteUser(u.id);
+});
+
 test("a 429 pauses checks for everyone and keeps quota and status", async ({ page, request }) => {
   const u = await createUser();
   await login(page, u.email);
@@ -244,7 +262,10 @@ test("a 429 pauses checks for everyone and keeps quota and status", async ({ pag
   await page.getByRole("button", { name: "تحقق من 10 اسماً" }).click();
   await expect(page.locator(".note").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "تحقق من 10 اسماً" })).toBeEnabled();
-  expect(await hits()).toBe(before + 1);
+  // Up to five names are asked at once; after the refusal nothing more goes out.
+  const sent = (await hits()) - before;
+  expect(sent).toBeGreaterThan(0);
+  expect(sent).toBeLessThanOrEqual(5);
   await expect(page.locator(".tag.unchecked")).toHaveCount(10);
   await expect(page.getByText("20 فحص")).toBeVisible();
   await admin.from("provider_state").update({ paused_until: null }).eq("platform", "tiktok");

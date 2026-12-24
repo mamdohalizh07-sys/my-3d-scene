@@ -67,7 +67,7 @@ export const ar = {
     check: "تحقق", recheck: "أعد التحقق", checking: "جارٍ التحقق…", manual: "جرّبه في التطبيق", favorite: "أضف إلى المفضلة", unfavorite: "أزل من المفضلة",
     copy: "نسخ الاسم", copied: "تم النسخ", copyFailed: "تعذر النسخ، انسخ الاسم يدوياً", openTikTok: "افتحه في TikTok", open: "فتح الملف العام", remove: "حذف الاسم", removed: "تم حذف {name}", score: "الجاذبية {n}",
     scoreHint: "تقدير لشكل الاسم فقط (الطول والتناسق)، ولا علاقة له بالتوفر.", lastChecked: "آخر تحقق", checkAll: "تحقق من {n} اسماً", checkProgress: "فُحص {done} من {total}", stop: "إيقاف",
-    checkDone: "اكتمل فحص {n} اسماً", favAdded: "أُضيف إلى المفضلة", favRemoved: "أُزيل من المفضلة",
+    pacing: "وصلنا سرعة الفحص القصوى. ننتظر قليلاً ثم نكمل وحدنا.", checkDone: "اكتمل فحص {n} اسماً", favAdded: "أُضيف إلى المفضلة", favRemoved: "أُزيل من المفضلة",
   },
   manual: {
     title: "تأكيد {name} من التطبيق", intro: "هذه الطريقة الوحيدة لتأكيد التوفر. التجربة من حسابك أنت، ولا نطلب بيانات دخولك.",

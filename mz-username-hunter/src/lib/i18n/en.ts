@@ -69,7 +69,7 @@ export const en: Dict = {
     check: "Check", recheck: "Recheck", checking: "Checking…", manual: "Try it in the app", favorite: "Add to favorites", unfavorite: "Remove from favorites",
     copy: "Copy name", copied: "Copied", copyFailed: "Couldn't copy, please copy the name by hand", openTikTok: "Open in TikTok", open: "Open public profile", remove: "Delete name", removed: "Deleted {name}", score: "Appeal {n}",
     scoreHint: "An estimate of how the name looks (length and pattern). It says nothing about availability.", lastChecked: "Last checked", checkAll: "Check {n} names", checkProgress: "Checked {done} of {total}", stop: "Stop",
-    checkDone: "Finished checking {n} names", favAdded: "Added to favorites", favRemoved: "Removed from favorites",
+    pacing: "We hit the top checking speed. Waiting a moment, then carrying on.", checkDone: "Finished checking {n} names", favAdded: "Added to favorites", favRemoved: "Removed from favorites",
   },
   manual: {
     title: "Confirm {name} in the app", intro: "This is the only way to confirm a name is free. You try it from your own account, and we never ask for your login.",
