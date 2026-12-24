@@ -20,7 +20,7 @@ function useCopy() {
 }
 
 /** Runs once after the list appears; leaving before that cancels it. */
-function useAutoStart(on: boolean, start: () => void) {
+export function useAutoStart(on: boolean, start: () => void) {
   const run = useEffectEvent(start);
   const [wanted] = useState(on); // later changes of the switch are for the next list
   useEffect(() => {
@@ -28,6 +28,43 @@ function useAutoStart(on: boolean, start: () => void) {
     const id = setTimeout(() => run(), 0);
     return () => clearTimeout(id);
   }, [wanted]);
+}
+
+/**
+ * Sends names to be checked, slice by slice, waiting whenever the site-wide pace is used up.
+ * Resolves to the reason when the platform asked us to slow down, else null.
+ */
+export async function runChecks(ids: string[], o: {
+  halted: () => boolean; onReply: (reply: CheckReply) => void;
+  onSend?: (ids: string[]) => void; onWait?: (on: boolean) => void;
+  ask?: (send: () => Promise<CheckReply>) => Promise<CheckReply>;
+}): Promise<NoticeReason | null> {
+  let queue = ids;
+  let waits = 0;
+  while (queue.length && !o.halted()) {
+    const slice = queue.slice(0, CHECK_BATCH);
+    o.onSend?.(slice);
+    const send = () => call<CheckReply>("/api/check", "POST", { ids: slice });
+    const reply = await (o.ask ? o.ask(send) : send());
+    o.onReply(reply);
+    const answered = new Set(reply.results.map((r) => r.row.id));
+    queue = queue.filter((id) => !answered.has(id));
+    // Carrying on after one of these would only fail.
+    const problem = reply.results.find((r) => r.notice && ["paused", "blocked", "rate_limited", "disabled", "network_error"].includes(r.notice));
+    if (problem) return problem.notice;
+    if (reply.stopped === "quota") throw new RequestError("quota_check");
+    if (reply.stopped === "busy") {
+      // The pace resets every minute: wait for it, then go on.
+      if (++waits > 8) throw new RequestError("too_many_requests");
+      o.onWait?.(true);
+      for (let i = 0; i < 20 && !o.halted(); i++) await new Promise((r) => setTimeout(r, 500));
+      o.onWait?.(false);
+      continue;
+    }
+    waits = 0;
+    if (!answered.size) return null;
+  }
+  return null;
 }
 
 /** Names from the guest trial: nothing is stored, a check answers on the spot. */
@@ -99,7 +136,9 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
   );
 }
 
-export function NameList({ initial, onQuota, dropUnfavorited, auto = false }: {
+export function NameList({ initial, onQuota, dropUnfavorited, auto = false, live = false }: {
+  /** `initial` keeps growing: add its new names to the list. */
+  live?: boolean;
   /** Check every unchecked name as soon as the list appears. */
   auto?: boolean; initial: ResultRow[]; onQuota?: (remaining: number) => void; dropUnfavorited?: boolean;
 }) {
@@ -108,6 +147,13 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false }: {
   const errorText = useErrorText();
   const copy = useCopy();
   const [rows, setRows] = useState(initial);
+  const [given, setGiven] = useState(initial);
+  if (live && given !== initial) {
+    setGiven(initial);
+    setRows((rs) => [...rs, ...initial.filter((r) => !given.some((g) => g.id === r.id))]);
+  }
+  const [hideTaken, setHideTaken] = useState(false);
+  const taken = rows.filter((r) => r.last_checked_at && r.status === "taken").length;
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -123,40 +169,27 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false }: {
     const many = list.length > 1;
     if (many) setProgress({ done: 0, total: list.length });
     let done = 0;
-    let waits = 0;
+    let told = false;
     try {
-      let queue = list.map((r) => r.id);
-      while (queue.length && !stop.current) {
-        const ids = queue.slice(0, CHECK_BATCH);
-        setBusy(new Set(ids));
-        setNotes((n) => Object.fromEntries(Object.entries(n).filter(([id]) => !ids.includes(id))));
-        const reply = await call<CheckReply>("/api/check", "POST", { ids });
-        for (const r of reply.results) {
-          patch(r.row);
-          if (r.notice) setNotes((n) => ({ ...n, [r.row.id]: noteText(r.notice!, r.waitSeconds) }));
-        }
-        const answered = new Set(reply.results.map((r) => r.row.id));
-        queue = queue.filter((id) => !answered.has(id));
-        done += answered.size;
-        if (many) setProgress({ done, total: list.length });
-        if (reply.remaining !== null) onQuota?.(reply.remaining);
-        // The platform asked us to slow down: carrying on would only fail.
-        if (reply.results.some((r) => r.notice && ["paused", "blocked", "rate_limited", "disabled", "network_error"].includes(r.notice))) {
-          if (many) toast(noteText(reply.results.find((r) => r.notice)!.notice!));
-          return;
-        }
-        if (reply.stopped === "quota") throw new RequestError("quota_check");
-        if (reply.stopped === "busy") {
-          // The site-wide pace resets every minute: wait for it, then go on.
-          if (++waits > 8) throw new RequestError("too_many_requests");
-          if (waits === 1) toast(t.result.pacing);
-          for (let i = 0; i < 20 && !stop.current; i++) await new Promise((r) => setTimeout(r, 500));
-          continue;
-        }
-        waits = 0;
-        if (!answered.size) return;
-      }
-      if (many && !stop.current) toast(fill(t.result.checkDone, { n: done }));
+      const problem = await runChecks(list.map((r) => r.id), {
+        halted: () => stop.current,
+        onWait: (on) => { if (on && !told) { told = true; toast(t.result.pacing); } },
+        onSend: (ids) => {
+          setBusy(new Set(ids));
+          setNotes((n) => Object.fromEntries(Object.entries(n).filter(([id]) => !ids.includes(id))));
+        },
+        onReply: (reply) => {
+          for (const r of reply.results) {
+            patch(r.row);
+            if (r.notice) setNotes((n) => ({ ...n, [r.row.id]: noteText(r.notice!, r.waitSeconds) }));
+          }
+          done += reply.results.length;
+          if (many) setProgress({ done, total: list.length });
+          if (reply.remaining !== null) onQuota?.(reply.remaining);
+        },
+      });
+      if (many && problem) toast(noteText(problem));
+      else if (many && !stop.current) toast(fill(t.result.checkDone, { n: done }));
     } catch (e) {
       toast(errorText(e));
     } finally {
@@ -209,8 +242,11 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false }: {
           )}
         </div>
       )}
+      {((taken > 0 && taken < rows.length) || hideTaken) && (
+        <label className="check"><input type="checkbox" checked={hideTaken} onChange={(e) => setHideTaken(e.target.checked)} />{fill(t.result.hideTaken, { n: taken })}</label>
+      )}
       <ul className="names">
-        {rows.map((r) => {
+        {rows.filter((r) => !hideTaken || !r.last_checked_at || r.status !== "taken").map((r) => {
           const working = busy.has(r.id);
           const auto = RULES[r.platform].autoCheck;
           const act = (label: string) => ({ type: "button" as const, className: "icon", "aria-label": `${label}: ${r.username}`, title: label });

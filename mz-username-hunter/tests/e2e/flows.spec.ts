@@ -89,6 +89,47 @@ test("statuses appear by themselves right after generating", async ({ page }) =>
   await admin.auth.admin.deleteUser(u.id);
 });
 
+test("auto hunt goes on until it has enough candidates and shows only those", async ({ page }) => {
+  await admin.from("provider_state").update({ paused_until: null, page_paused_until: null }).eq("platform", "tiktok");
+  const u = await createUser();
+  await admin.from("subscriptions").update({ plan_id: "pro" }).eq("user_id", u.id);
+  await login(page, u.email);
+  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await page.locator("summary").first().click();
+  await page.locator("#f-exclude").fill("rpx");
+  await page.locator("#f-target").selectOption("20");
+  await submitAuto(page);
+  await expect(page.locator('[data-hunt="done"]')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/انتهى الصيد/)).toBeVisible();
+  const shown = await page.locator(".names .tag.unconfirmed").count();
+  expect(shown).toBeGreaterThanOrEqual(20);
+  await expect(page.locator(".name")).toHaveCount(shown);
+  const { data } = await admin.from("usage_daily").select("checked").eq("user_id", u.id).single();
+  const { count } = await admin.from("results").select("id", { count: "exact", head: true }).eq("user_id", u.id).not("last_checked_at", "is", null);
+  expect(data!.checked).toBe(count);
+
+  // Only names starting with t, all taken: it runs out, says so and shows none.
+  await page.locator("#f-only").fill("tn");
+  await page.locator("#f-exclude").fill("");
+  await page.getByRole("radio", { name: "ثلاثي" }).check();
+  await page.getByLabel("الخانة 1").fill("t");
+  await submitAuto(page);
+  await expect(page.getByText("هذه كل الأسماء الجديدة التي تطابق شروطك", { exact: false })).toBeVisible();
+  await expect(page.locator(".name")).toHaveCount(0);
+
+  // A plain list can hide its taken names.
+  await page.getByRole("radio", { name: /^قائمة/ }).check();
+  await page.locator("#f-only").fill("tk");
+  await page.getByLabel("الخانة 1").fill("");
+  await submitAuto(page);
+  await expect(page.locator(".names .tag.taken")).not.toHaveCount(0);
+  await expect(page.locator(".tag.unchecked")).toHaveCount(0);
+  await page.getByLabel(/^أخفِ المحجوز/).check();
+  await expect(page.locator(".names .tag.taken")).toHaveCount(0);
+  await expect(page.locator(".names .tag.unconfirmed")).not.toHaveCount(0);
+  await admin.auth.admin.deleteUser(u.id);
+});
+
 test("impossible and invalid conditions explain themselves", async ({ page }) => {
   await page.goto("/ar");
   await page.getByLabel("حروف a-z").uncheck();

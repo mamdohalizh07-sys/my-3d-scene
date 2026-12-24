@@ -1,16 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { generate, generateSchema, LENGTHS, STYLES, type Style } from "@/lib/generator";
+import { generate, generateSchema, LENGTHS, STYLES, type GenerateParams, type Style } from "@/lib/generator";
 import { num } from "@/lib/i18n";
 import { PLATFORMS, RULES, type Platform } from "@/lib/platforms";
-import { GUEST_CHECKS, type ResultRow } from "@/lib/types";
+import { GUEST_CHECKS } from "@/lib/types";
+import { AutoHunt, type GenerateReply as Reply } from "./auto-hunt";
 import { call, fill, RequestError, useErrorText, useUi } from "./i18n";
 import { GuestNames, NameList } from "./names";
 
 const GUEST_MAX = 20;
 type Length = (typeof LENGTHS)[number];
-interface Reply { searchId: string; results: ResultRow[]; exhausted: boolean; limitedByQuota: boolean; remaining: number }
+const TARGETS = [5, 10, 20, 50];
 
 export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number } }) {
   const { t, locale } = useUi();
@@ -31,6 +32,9 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const [left, setLeft] = useState({ gen: member?.genLeft ?? 0, check: member?.checkLeft ?? 0 });
   const [auto, setAuto] = useState(true);
   const [run, setRun] = useState(0);
+  const [mode, setMode] = useState<"list" | "hunt">("list");
+  const [target, setTarget] = useState(10);
+  const [hunting, setHunting] = useState<{ params: GenerateParams; target: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [guest, setGuest] = useState<{ platform: Platform; names: { username: string; score: number }[] } | null>(null);
@@ -40,6 +44,8 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const resultsRef = useRef<HTMLElement>(null);
   const rules = RULES[platform];
   const shown = slots.slice(0, length);
+  const canHunt = !!member && rules.autoCheck;
+  const autoHunt = canHunt && mode === "hunt";
 
   function setSlot(i: number, raw: string) {
     // Pasting a whole word fills the boxes from here on.
@@ -65,7 +71,12 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
       setError(errorText(new RequestError(parsed.error.issues[0].message)));
       return;
     }
-    if (!member) {
+    setHunting(autoHunt ? { params: parsed.data, target } : null);
+    if (autoHunt) {
+      setReply(null);
+      setExhausted(false);
+      setRun((n) => n + 1);
+    } else if (!member) {
       const r = generate(parsed.data);
       setRun((n) => n + 1);
       setGuest({ platform, names: r.candidates });
@@ -106,6 +117,11 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         <fieldset><legend className="legend">{h.platform}</legend>
           {seg("platform", PLATFORMS, platform, setPlatform, (p) => RULES[p].label)}
         </fieldset>
+        {canHunt && (
+          <fieldset><legend className="legend">{t.autoHunt.how}</legend>
+            {seg("mode", ["list", "hunt"] as const, mode, setMode, (m) => m === "hunt" ? <>{t.autoHunt.mode}<small>{t.autoHunt.modeHint}</small></> : <>{t.autoHunt.list}<small>{t.autoHunt.listHint}</small></>)}
+          </fieldset>
+        )}
         <fieldset><legend className="legend">{h.length}</legend>
           {seg("length", LENGTHS, length, setLength, (n) => h.lengths[n])}
         </fieldset>
@@ -154,17 +170,25 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
             ))}
           </div>
         </details>
-        <div className="field">
+        {autoHunt ? (
+          <div className="field">
+            <label htmlFor="f-target">{t.autoHunt.target}</label>
+            <select id="f-target" className="input" value={target} onChange={(e) => setTarget(Number(e.target.value))}>
+              {TARGETS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <p className="small muted">{t.autoHunt.cost}</p>
+          </div>
+        ) : <div className="field">
           <label htmlFor="f-count">{h.count}</label>
           <select id="f-count" className="input" value={count} onChange={(e) => setCount(Number(e.target.value))}>
             {[...new Set([10, 20, 50, 100, 200, 500, max])].filter((n) => n <= max).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
-        </div>
-        {rules.autoCheck && (member || guestChecks) && (
+        </div>}
+        {!autoHunt && rules.autoCheck && (member || guestChecks) && (
           <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{h.autoCheck}</label>
         )}
         {error && <p className="msg err" role="alert">{error}</p>}
-        <button className="btn primary block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{h.working}</> : h.submit}</button>
+        <button className="btn primary block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{autoHunt ? t.autoHunt.running : h.working}</> : h.submit}</button>
         <p className="small muted">{member ? fill(h.remaining, { gen: num(left.gen), check: num(left.check) }) : `${fill(h.guestNote, { n: GUEST_MAX })}${guestChecks ? ` ${fill(h.guestChecks, { n: GUEST_CHECKS })}` : ""}`}</p>
       </form>
 
@@ -176,7 +200,10 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         <p className="msg warn small">{platform === "snapchat" ? h.snapMode : h.tiktokMode}</p>
         {reply?.limitedByQuota && <p className="msg warn">{h.limited}</p>}
         {total === 0 ? <p className="msg warn" role="status">{h.none}</p> : exhausted && total !== undefined && <p className="msg">{h.exhausted}</p>}
-        {total === undefined && <div className="panel empty"><p>{h.empty}</p></div>}
+        {hunting && member && (
+          <AutoHunt key={run} {...hunting} maxBatch={member.maxBatch} onRunning={setBusy} onLeft={(l) => setLeft((x) => ({ ...x, ...l }))} />
+        )}
+        {total === undefined && !hunting && <div className="panel empty"><p>{h.empty}</p></div>}
         {!member && !!total && (
           <><GuestNames key={run} auto={auto} names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
         )}

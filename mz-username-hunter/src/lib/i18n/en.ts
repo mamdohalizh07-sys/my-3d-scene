@@ -65,10 +65,18 @@ export const en: Dict = {
     unexpected_response: "The platform sent an unclear answer, try again later", paused: "Checks are paused to respect the platform's limits", disabled: "Automatic checks are turned off by the admin",
     cooldown: "Checked moments ago, recheck in {n} seconds", kept_manual: "No public profile found, so we kept your own result",
   },
+  autoHunt: {
+    how: "How to hunt", list: "List", listHint: "A number you choose", mode: "Auto hunt", modeHint: "Until it finds candidates",
+    target: "How many candidates do you want?", cost: "It generates and checks by itself, and shows only names with no visible account. Every name it checks counts towards your daily limit.",
+    progress: "Found {found} of {target}", checked: "{n} checked", running: "Hunting…",
+    keepOpen: "Keep this page open until it finishes.", saved: "Everything checked is saved in My names.",
+    reached: "Hunt finished: {n} candidates out of {checked} names. Try them in the app to be sure.", stopped: "You stopped the hunt.",
+    capped: "We checked {n} names without reaching your number. Press Start hunting to go on, or try a longer length.",
+  },
   result: {
     check: "Check", recheck: "Recheck", checking: "Checking…", manual: "Try it in the app", favorite: "Add to favorites", unfavorite: "Remove from favorites",
     copy: "Copy name", copied: "Copied", copyFailed: "Couldn't copy, please copy the name by hand", openTikTok: "Open in TikTok", open: "Open public profile", remove: "Delete name", removed: "Deleted {name}", score: "Appeal {n}",
-    scoreHint: "An estimate of how the name looks (length and pattern). It says nothing about availability.", lastChecked: "Last checked", checkAll: "Check {n} names", checkProgress: "Checked {done} of {total}", stop: "Stop",
+    hideTaken: "Hide taken names ({n})", scoreHint: "An estimate of how the name looks (length and pattern). It says nothing about availability.", lastChecked: "Last checked", checkAll: "Check {n} names", checkProgress: "Checked {done} of {total}", stop: "Stop",
     pacing: "We hit the top checking speed. Waiting a moment, then carrying on.", checkDone: "Finished checking {n} names", favAdded: "Added to favorites", favRemoved: "Removed from favorites",
   },
   manual: {
