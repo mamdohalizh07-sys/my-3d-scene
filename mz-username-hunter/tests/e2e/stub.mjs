@@ -5,6 +5,13 @@ let hits = 0;
 http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/hits") return res.end(String(hits));
+  // Profile pages. Second letter "p" = private, "x" = refused, anything else = no account.
+  if (u.pathname.startsWith("/@")) {
+    const n = decodeURIComponent(u.pathname.slice(2));
+    if (n[1] === "x") return res.writeHead(403).end();
+    const detail = n[1] === "p" ? { statusCode: 10222, userInfo: { user: { uniqueId: n } } } : { statusCode: 10221 };
+    return res.writeHead(200, { "content-type": "text/html" }).end(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({ __DEFAULT_SCOPE__: { "webapp.user-detail": detail } })}</script></html>`);
+  }
   if (u.pathname !== "/oembed") return res.writeHead(404).end();
   hits++;
   const name = decodeURIComponent((u.searchParams.get("url") ?? "").split("@")[1] ?? "");

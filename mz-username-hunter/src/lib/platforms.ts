@@ -5,7 +5,7 @@ export const PLATFORMS = ["tiktok", "snapchat"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export type NameStatus = "available_confirmed" | "taken" | "invalid" | "unconfirmed";
-export type CheckMethod = "rules" | "official_api" | "manual" | "none";
+export type CheckMethod = "rules" | "official_api" | "public_page" | "manual" | "none";
 
 export type RuleViolation =
   | "too_short"

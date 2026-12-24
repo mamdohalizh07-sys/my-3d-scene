@@ -30,15 +30,20 @@ test("guest checks TikTok names without an account, up to a daily limit", async 
   await expect(page.locator('[data-name="ttt"] .tag.taken')).toBeVisible();
   await page.getByRole("button", { name: "تحقق: nnn" }).click();
   await expect(page.locator('[data-name="nnn"] .tag.unconfirmed')).toBeVisible();
-  await expect(page.locator('[data-name="nnn"]')).toContainText("حساب خاص");
+  await expect(page.locator('[data-name="nnn"]')).toContainText("لا يوجد حساب بهذا الاسم");
   await expect(page.getByRole("link", { name: "افتحه في TikTok: nnn" })).toHaveAttribute("href", "https://www.tiktok.com/@nnn");
 
   const ask = (username: string) => page.evaluate(async (u) => {
     const r = await fetch("/api/guest-check", { method: "POST", body: JSON.stringify({ username: u }) });
     return { http: r.status, ...(await r.json()) };
   }, username);
+  expect(await ask("npq")).toMatchObject({ http: 200, status: "taken", reason: "private_profile_exists" });
+  // A refused page falls back to the official answer and pauses only itself.
+  expect(await ask("nxq")).toMatchObject({ http: 200, status: "unconfirmed", reason: "no_public_profile" });
+  expect(await ask("npq")).toMatchObject({ http: 200, status: "unconfirmed", reason: "no_public_profile" });
+  await admin.from("provider_state").update({ page_paused_until: null }).eq("platform", "tiktok");
   expect(await ask("no spaces")).toMatchObject({ http: 200, status: "invalid" }); // free, never sent out
-  for (let i = 0; i < 8; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
+  for (let i = 0; i < 5; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
   expect(await ask("nab")).toMatchObject({ http: 429, error: { code: "quota_guest" } });
   await page.getByRole("button", { name: "تحقق: ntn" }).click();
   await expect(page.locator('[data-name="ntn"] .note')).toContainText("انتهت الفحوصات المجانية");

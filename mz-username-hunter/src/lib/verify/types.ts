@@ -5,7 +5,9 @@ export type CheckReason =
   // Final answers
   | "rule_violation"
   | "public_profile_exists"
+  | "private_profile_exists"
   | "no_public_profile"
+  | "no_account_found"
   | "no_official_method"
   | "manual_available"
   | "manual_taken"
@@ -26,11 +28,13 @@ export interface CheckOutcome {
   httpStatus?: number;
   /** Ask nothing more of this platform for this many seconds. */
   pauseSeconds?: number;
+  /** The same, for the public-page step only. */
+  pagePauseSeconds?: number;
 }
 
 export interface PlatformVerifier {
   platform: Platform;
   /** False = the check is local and never contacts the platform. */
   usesNetwork: boolean;
-  check(username: string): Promise<CheckOutcome>;
+  check(username: string, opts?: { readPage?: boolean }): Promise<CheckOutcome>;
 }

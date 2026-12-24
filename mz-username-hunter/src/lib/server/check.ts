@@ -13,12 +13,20 @@ const verifiers: Record<Platform, PlatformVerifier> = {
   snapchat: createSnapchatVerifier(),
 };
 
+const future = (iso: string | null) => !!iso && new Date(iso) > new Date();
+
 const skipped = (reason: CheckOutcome["reason"]): CheckOutcome => ({
   status: "unconfirmed", method: "none", reason, completed: false,
 });
 
 /** The platform asked us to stop: stop for everybody. */
 async function pauseProvider(admin: SupabaseClient, platform: Platform, outcome: CheckOutcome) {
+  if (outcome.pagePauseSeconds) {
+    must(await admin.from("provider_state").update({
+      page_paused_until: new Date(Date.now() + outcome.pagePauseSeconds * 1000).toISOString(),
+    }).eq("platform", platform));
+    await logError(`verify/${platform}-page`, "the public page was refused or unreadable; that step is paused", { pause_seconds: outcome.pagePauseSeconds });
+  }
   if (!outcome.pauseSeconds) return;
   must(await admin.from("provider_state").update({
     paused_until: new Date(Date.now() + outcome.pauseSeconds * 1000).toISOString(),
@@ -36,15 +44,15 @@ export async function checkAsGuest(admin: SupabaseClient, username: string, take
   if (validateUsername("tiktok", username)) return { status: "invalid", reason: "rule_violation", completed: true };
   const settings = must(await admin.from("app_settings").select("*").single());
   if (!settings.tiktok_check_enabled) return reply(skipped("disabled"));
-  const { paused_until } = must(await admin.from("provider_state").select("paused_until").eq("platform", "tiktok").single());
-  if (paused_until && new Date(paused_until) > new Date()) return reply(skipped("paused"));
+  const { paused_until, page_paused_until } = must(await admin.from("provider_state").select("paused_until, page_paused_until").eq("platform", "tiktok").single());
+  if (future(paused_until)) return reply(skipped("paused"));
   if (!(await takeTurn())) throw new ApiError("quota_guest", 429);
   // Visitors share at most half of the site's budget, so members always get through.
   const perMinute = settings.global_checks_per_minute;
   if (!(await rateLimit("provider:tiktok:guests", Math.floor(perMinute / 2))) || !(await rateLimit("provider:tiktok", perMinute))) {
     return reply(skipped("rate_limited"));
   }
-  const outcome = await verifiers.tiktok.check(username);
+  const outcome = await verifiers.tiktok.check(username, { readPage: settings.tiktok_page_check_enabled && !future(page_paused_until) });
   await pauseProvider(admin, "tiktok", outcome);
   return reply(outcome);
 }
@@ -58,14 +66,16 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
   rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 
   const settings = must(await admin.from("app_settings").select("*").single());
-  const states = must(await admin.from("provider_state").select("platform, paused_until")) as {
-    platform: Platform; paused_until: string | null;
+  const states = must(await admin.from("provider_state").select("platform, paused_until, page_paused_until")) as {
+    platform: Platform; paused_until: string | null; page_paused_until: string | null;
   }[];
-  const paused = new Set(states.filter((s) => s.paused_until && new Date(s.paused_until) > new Date()).map((s) => s.platform));
+  const paused = new Set(states.filter((s) => future(s.paused_until)).map((s) => s.platform));
+
+  let readPage: boolean = settings.tiktok_page_check_enabled && !states.some((s) => s.platform === "tiktok" && future(s.page_paused_until));
 
   const reply: CheckReply = { results: [], remaining: null, stopped: null };
   let performed = 0;
-  const deadline = Date.now() + 6000; // well inside common serverless limits
+  const deadline = Date.now() + 5000; // well inside common serverless limits
 
   for (const row of rows) {
     if (Date.now() > deadline) {
@@ -80,7 +90,7 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
       outcome = await verifier.check(row.username);
     } else {
       const age = row.last_checked_at ? (Date.now() - Date.parse(row.last_checked_at)) / 1000 : Infinity;
-      if (row.method === "official_api" && age < settings.recheck_cooldown_seconds) {
+      if ((row.method === "official_api" || row.method === "public_page") && age < settings.recheck_cooldown_seconds) {
         reply.results.push({ row, notice: "cooldown", waitSeconds: Math.ceil(settings.recheck_cooldown_seconds - age) });
         continue;
       }
@@ -105,7 +115,7 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
         } else {
           if (performed++) await new Promise((r) => setTimeout(r, 300));
           started = Date.now();
-          outcome = await verifier.check(row.username);
+          outcome = await verifier.check(row.username, { readPage });
         }
         if (!outcome.completed) {
           await refund();
@@ -114,8 +124,9 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
       }
     }
 
-    if (outcome.pauseSeconds) {
-      paused.add(row.platform);
+    if (outcome.pagePauseSeconds) readPage = false;
+    if (outcome.pauseSeconds) paused.add(row.platform);
+    if (outcome.pauseSeconds || outcome.pagePauseSeconds) {
       await pauseProvider(admin, row.platform, outcome);
     }
 

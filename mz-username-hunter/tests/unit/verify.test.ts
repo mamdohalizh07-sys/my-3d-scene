@@ -45,6 +45,40 @@ describe("tiktok verifier", () => {
   });
 });
 
+describe("tiktok profile page", () => {
+  const page = (detail: unknown) => `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({ __DEFAULT_SCOPE__: { "webapp.user-detail": detail } })}</script></html>`;
+  const user = (uniqueId: string) => ({ userInfo: { user: { uniqueId } } });
+  const both = async (pageReply: () => Response, readPage = true) => {
+    const f = vi.fn(async (url: string) => (url.includes("/oembed") ? new Response("{}", { status: 400 }) : pageReply()));
+    return { f, r: await createTikTokVerifier({ fetchImpl: f as unknown as typeof fetch }).check("abcd", { readPage }) };
+  };
+  it("a private account = taken", async () => {
+    const { f, r } = await both(() => new Response(page({ statusCode: 10222, ...user("AbCd") })));
+    expect(r).toMatchObject({ status: "taken", reason: "private_profile_exists", method: "public_page", completed: true });
+    expect(f.mock.calls[1][0]).toBe("https://www.tiktok.com/@abcd");
+  });
+  it("no account is a candidate, never confirmed", async () => {
+    expect((await both(() => new Response(page({ statusCode: 10221 })))).r).toMatchObject({ status: "unconfirmed", reason: "no_account_found", completed: true });
+  });
+  it("refusals and challenges keep the official answer and pause the page only", async () => {
+    for (const bad of [() => new Response("", { status: 403 }), () => new Response("<html>captcha</html>")]) {
+      const { r } = await both(bad);
+      expect(r).toMatchObject({ status: "unconfirmed", method: "official_api", reason: "no_public_profile", completed: true, pagePauseSeconds: 1800 });
+      expect(r.pauseSeconds).toBeUndefined();
+    }
+  });
+  it("an unknown code or another handle proves nothing", async () => {
+    for (const d of [{ statusCode: 10202 }, { statusCode: 0, ...user("other") }, undefined])
+      expect((await both(() => new Response(page(d)))).r).toMatchObject({ reason: "no_public_profile" });
+  });
+  it("is not opened when switched off or when the official answer is enough", async () => {
+    expect((await both(() => new Response(""), false)).f).toHaveBeenCalledTimes(1);
+    const f = reply(200, profile("abcd"));
+    await createTikTokVerifier({ fetchImpl: f as unknown as typeof fetch }).check("abcd", { readPage: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("snapchat verifier", () => {
   it("never claims availability", async () => {
     const v = createSnapchatVerifier();
