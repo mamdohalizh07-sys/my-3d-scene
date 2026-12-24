@@ -19,6 +19,7 @@ test("guest hunts from the home page without an account", async ({ page }) => {
 });
 
 test("guest checks TikTok names without an account, up to a daily limit", async ({ page, request }) => {
+  await admin.from("provider_state").update({ paused_until: null, page_paused_until: null }).eq("platform", "tiktok");
   await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 250)).join(".")}` });
   await page.goto("/ar");
   await page.locator("summary").first().click();
