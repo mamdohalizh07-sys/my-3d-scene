@@ -3,12 +3,12 @@
  * official API: TikTok may change or refuse it at any time, so callers must
  * treat a failure as "no extra information" and fall back.
  *
- * Only two fields are read (the status code and the handle); nothing else on
+ * Only three fields are read (the status code, its message and the handle); nothing else on
  * the page is kept. One request, an honest user agent, no login, no proxy, no
  * challenge solving. A refusal means stop.
  */
 export type PageAnswer =
-  | { kind: "public" | "private" | "missing"; httpStatus: number }
+  | { kind: "public" | "private" | "banned" | "missing"; httpStatus: number }
   | { kind: "unknown"; httpStatus?: number; pauseSeconds?: number };
 
 const FOUND = 0;
@@ -48,7 +48,10 @@ export async function readProfilePage(username: string, opts: { origin: string; 
     const same = typeof handle === "string" && handle.toLowerCase() === username;
     if (detail?.statusCode === FOUND && same) return { kind: "public", httpStatus };
     if (detail?.statusCode === PRIVATE && same) return { kind: "private", httpStatus };
-    if (detail?.statusCode === MISSING && !handle) return { kind: "missing", httpStatus };
+    if (detail?.statusCode === MISSING && !handle) {
+      // Same code as "no such account", but a banned account still holds its name.
+      return { kind: /banned/i.test(String(detail.statusMsg ?? "")) ? "banned" : "missing", httpStatus };
+    }
   } catch {
     // Falls through: unreadable data proves nothing.
   }

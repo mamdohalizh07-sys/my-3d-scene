@@ -28,6 +28,7 @@ for (const [name, [width, height]] of Object.entries(SIZES))
       for (const p of PUBLIC) await audit(p);
       const u = await createUser("admin");
       await login(page, u.email, locale);
+      await page.getByRole("radio", { name: locale === "ar" ? /^قائمة/ : /^List/ }).check();
       await page.locator(".form label.check input").last().uncheck(); // the automatic check
       await page.locator(".form button.primary").click();
       await expect(page.locator(".name")).toHaveCount(20);

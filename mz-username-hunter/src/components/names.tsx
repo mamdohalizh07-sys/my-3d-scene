@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { RULES } from "@/lib/platforms";
-import { CHECK_BATCH, type CheckReply, type GuestCheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
+import { CHECK_BATCH, isLikelyFree, type CheckReply, type GuestCheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
 import { call, fill, RequestError, Time, useErrorText, useUi } from "./i18n";
 import { Icon } from "./icons";
 import { StatusTag } from "./status";
@@ -65,6 +65,18 @@ async function runChecks(ids: string[], o: {
   return null;
 }
 
+/** The switch that leaves only names likely to be free, and says what it hides. */
+function OnlyFree({ on, set, free, taken, open, working }: { on: boolean; set: (v: boolean) => void; free: number; taken: number; open: number; working: boolean }) {
+  const { t } = useUi();
+  return (
+    <div className="stack" style={{ gap: ".25rem" }}>
+      <label className="check"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{t.result.onlyFree}</label>
+      <p className="small muted" role="status">{fill(t.result.freeCount, { free, taken, open })}</p>
+      {on && !free && !working && <p className="msg small">{t.result.noneFree}</p>}
+    </div>
+  );
+}
+
 /** Names from the guest trial: nothing is stored, a check answers on the spot. */
 export function GuestNames({ names, canCheck, auto }: { names: { username: string; score: number }[]; canCheck: boolean; auto: boolean }) {
   const { t } = useUi();
@@ -74,6 +86,10 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("");
   const [answers, setAnswers] = useState<Record<string, GuestCheckReply>>({});
+  const [onlyFree, setOnlyFree] = useState(auto && canCheck);
+  const known = Object.values(answers);
+  const free = known.filter(isLikelyFree).length;
+  const taken = known.filter((a) => a.status === "taken").length;
   const gone = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
@@ -106,14 +122,15 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
   return (
     <div className="stack">
       {message && <p className="msg warn small" role="status">{message}</p>}
+      {(onlyFree || known.length > 0) && <OnlyFree on={onlyFree} set={setOnlyFree} free={free} taken={taken} open={names.length - free - taken} working={running || (!known.length && !message)} />}
       <ul className="names guest">
-        {names.map((n) => {
+        {names.filter((n) => !onlyFree || (answers[n.username] && isLikelyFree(answers[n.username]))).map((n) => {
           const a = answers[n.username];
           return (
             <li className="name" key={n.username} data-name={n.username}>
               <div>
                 <div className="handle">{n.username}</div>
-                <div className="meta"><StatusTag t={t} status={a?.status ?? "unchecked"} /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span>{a && <><br />{t.reason[a.reason]}</>}</div>
+                <div className="meta"><StatusTag t={t} status={a?.status ?? "unchecked"} likely={!!a && isLikelyFree(a)} /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span>{a && <><br />{t.reason[a.reason]}</>}</div>
               </div>
               <div className="row" style={{ flexWrap: "nowrap", gap: ".25rem" }}>
                 {canCheck && !a && (
@@ -150,7 +167,8 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false, live
     setGiven(initial);
     setRows((rs) => [...rs, ...initial.filter((r) => !given.some((g) => g.id === r.id))]);
   }
-  const [hideTaken, setHideTaken] = useState(false);
+  const [onlyFree, setOnlyFree] = useState(auto && initial.some((r) => RULES[r.platform].autoCheck));
+  const free = rows.filter(isLikelyFree).length;
   const taken = rows.filter((r) => r.last_checked_at && r.status === "taken").length;
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -240,11 +258,11 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false, live
           )}
         </div>
       )}
-      {((taken > 0 && taken < rows.length) || hideTaken) && (
-        <label className="check"><input type="checkbox" checked={hideTaken} onChange={(e) => setHideTaken(e.target.checked)} />{fill(t.result.hideTaken, { n: taken })}</label>
+      {(onlyFree || (free > 0 && free < rows.length)) && (
+        <OnlyFree on={onlyFree} set={setOnlyFree} free={free} taken={taken} open={rows.length - free - taken} working={!!progress || rows.every((r) => !r.last_checked_at)} />
       )}
       <ul className="names">
-        {rows.filter((r) => !hideTaken || !r.last_checked_at || r.status !== "taken").map((r) => {
+        {rows.filter((r) => !onlyFree || isLikelyFree(r)).map((r) => {
           const working = busy.has(r.id);
           const auto = RULES[r.platform].autoCheck;
           const act = (label: string) => ({ type: "button" as const, className: "icon", "aria-label": `${label}: ${r.username}`, title: label });
@@ -258,7 +276,7 @@ export function NameList({ initial, onQuota, dropUnfavorited, auto = false, live
                   {r.last_checked_at && <><br />{t.result.lastChecked}: <Time iso={r.last_checked_at} /></>}
                 </div>
               </div>
-              <StatusTag t={t} status={r.last_checked_at ? r.status : "unchecked"} />
+              <StatusTag t={t} status={r.last_checked_at ? r.status : "unchecked"} likely={isLikelyFree(r)} />
               <div className="acts">
                 {auto && (
                   <button type="button" className="btn sm" disabled={busy.size > 0 || !!progress} aria-label={`${r.last_checked_at ? t.result.recheck : t.result.check}: ${r.username}`} onClick={() => check([r])}>

@@ -94,6 +94,8 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
       reply.results.push({ row, notice: "cooldown", waitSeconds: Math.ceil(settings.recheck_cooldown_seconds - age) });
     } else if (!settings.tiktok_check_enabled) reply.results.push({ row, notice: "disabled" });
     else if (paused.has(row.platform)) reply.results.push({ row, notice: "paused" });
+    // A hunt wants names without any account; without the second look it cannot tell, so it waits.
+    else if (opts.background && !readPage) reply.results.push({ row, notice: settings.tiktok_page_check_enabled ? "paused" : "disabled" });
     else queue.push(row);
   }
 
@@ -109,7 +111,7 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
     let unused = q.granted;
     const deadline = Date.now() + 5000; // well inside common serverless limits
     const worker = async () => {
-      while (queue.length && !paused.has("tiktok")) {
+      while (queue.length && !paused.has("tiktok") && (readPage || !opts.background)) {
         if (Date.now() > deadline) {
           reply.stopped ??= "time";
           return;
@@ -125,7 +127,8 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
           return;
         }
         const started = Date.now();
-        const outcome = await verifiers[row.platform].check(row.username, { readPage });
+        let outcome = await verifiers[row.platform].check(row.username, { readPage });
+        if (opts.background && outcome.pagePauseSeconds) outcome = { ...outcome, completed: false, reason: "paused" };
         done.push({ row, outcome, ms: Date.now() - started });
         if (outcome.completed) unused--;
         // Several names may hit the same refusal; the first one records it.

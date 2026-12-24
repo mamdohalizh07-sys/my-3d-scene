@@ -10,7 +10,7 @@ import type { CheckOutcome, PlatformVerifier } from "./types";
  * What it cannot prove: "no profile" also covers private, under-age, banned
  * and reserved accounts, so that answer is always "unconfirmed". With
  * `readPage` the public profile page is read as a second step, which also
- * shows private accounts. Its failure leaves the official answer standing.
+ * shows private and many banned accounts. Its failure leaves the official answer standing.
  *
  * On 403/429 or a challenge page we stop and back off. No retries, no
  * proxies, no logins, no disguised user agent.
@@ -41,7 +41,8 @@ export function createTikTokVerifier(
     switch (page.kind) {
       case "public": return { ...base, status: "taken", reason: "public_profile_exists" };
       case "private": return { ...base, status: "taken", reason: "private_profile_exists" };
-      // Banned and reserved names look the same, so this is still not "free".
+      case "banned": return { ...base, status: "taken", reason: "account_banned" };
+      // Reserved and some banned names look the same, so this is still not "free".
       case "missing": return { ...base, status: "unconfirmed", reason: "no_account_found" };
       default: return { ...official, pagePauseSeconds: page.pauseSeconds };
     }

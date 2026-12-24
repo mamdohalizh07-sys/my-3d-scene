@@ -32,7 +32,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const [left, setLeft] = useState({ gen: member?.genLeft ?? 0, check: member?.checkLeft ?? 0 });
   const [auto, setAuto] = useState(true);
   const [run, setRun] = useState(0);
-  const [mode, setMode] = useState<"list" | "hunt">(member?.hunt?.hunt.status === "running" ? "hunt" : "list");
+  const [mode, setMode] = useState<"list" | "hunt">("hunt");
   const [target, setTarget] = useState<number>(10);
   const [hunting, setHunting] = useState(member?.hunt ?? null);
   const [busy, setBusy] = useState(false);
@@ -128,7 +128,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         </fieldset>
         {canHunt && (
           <fieldset><legend className="legend">{t.autoHunt.how}</legend>
-            {seg("mode", ["list", "hunt"] as const, mode, setMode, (m) => m === "hunt" ? <>{t.autoHunt.mode}<small>{t.autoHunt.modeHint}</small></> : <>{t.autoHunt.list}<small>{t.autoHunt.listHint}</small></>)}
+            {seg("mode", ["hunt", "list"] as const, mode, setMode, (m) => m === "hunt" ? <>{t.autoHunt.mode}<small>{t.autoHunt.modeHint}</small></> : <>{t.autoHunt.list}<small>{t.autoHunt.listHint}</small></>)}
           </fieldset>
         )}
         <fieldset><legend className="legend">{h.length}</legend>

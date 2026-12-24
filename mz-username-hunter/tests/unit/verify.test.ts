@@ -60,6 +60,9 @@ describe("tiktok profile page", () => {
   it("no account is a candidate, never confirmed", async () => {
     expect((await both(() => new Response(page({ statusCode: 10221 })))).r).toMatchObject({ status: "unconfirmed", reason: "no_account_found", completed: true });
   });
+  it("a banned account still holds its name", async () => {
+    expect((await both(() => new Response(page({ statusCode: 10221, statusMsg: "user banned" })))).r).toMatchObject({ status: "taken", reason: "account_banned", completed: true });
+  });
   it("refusals and challenges keep the official answer and pause the page only", async () => {
     for (const bad of [() => new Response("", { status: 403 }), () => new Response("<html>captcha</html>")]) {
       const { r } = await both(bad);

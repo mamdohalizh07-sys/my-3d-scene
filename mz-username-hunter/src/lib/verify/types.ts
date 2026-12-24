@@ -6,6 +6,7 @@ export type CheckReason =
   | "rule_violation"
   | "public_profile_exists"
   | "private_profile_exists"
+  | "account_banned"
   | "no_public_profile"
   | "no_account_found"
   | "no_official_method"

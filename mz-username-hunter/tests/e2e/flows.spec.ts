@@ -4,8 +4,12 @@ import { admin, createUser, login, mailLink, newEmail, PASSWORD } from "./helper
 
 type Page = import("@playwright/test").Page;
 const submitAuto = (p: Page) => p.locator(".form button.primary").click();
+/** Members start on "free names only"; some tests need the plain list. */
+const list = (p: Page) => p.getByRole("radio", { name: /^قائمة/ }).check();
+const all = (p: Page) => p.getByLabel("اعرض المتاحة غالباً فقط").uncheck();
 /** Generates without the automatic check, for tests that check by hand. */
 const submit = async (p: Page) => {
+  if (await p.getByRole("radio", { name: /^قائمة/ }).count()) await list(p);
   const auto = p.getByLabel("أظهر حالة كل اسم مباشرة");
   if (await auto.count()) await auto.uncheck();
   await submitAuto(p);
@@ -46,12 +50,13 @@ test("guest checks TikTok names without an account, up to a daily limit", async 
     return { http: r.status, ...(await r.json()) };
   }, username);
   expect(await ask("npq")).toMatchObject({ http: 200, status: "taken", reason: "private_profile_exists" });
+  expect(await ask("nbq")).toMatchObject({ http: 200, status: "taken", reason: "account_banned" });
   // A refused page falls back to the official answer and pauses only itself.
   expect(await ask("nxq")).toMatchObject({ http: 200, status: "unconfirmed", reason: "no_public_profile" });
   expect(await ask("npq")).toMatchObject({ http: 200, status: "unconfirmed", reason: "no_public_profile" });
   await admin.from("provider_state").update({ page_paused_until: null }).eq("platform", "tiktok");
   expect(await ask("no spaces")).toMatchObject({ http: 200, status: "invalid" }); // free, never sent out
-  for (let i = 0; i < 5; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
+  for (let i = 0; i < 4; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
   expect(await ask("nab")).toMatchObject({ http: 429, error: { code: "quota_guest" } });
   await page.getByRole("button", { name: "تحقق: ntn" }).click();
   await expect(page.locator(".msg.warn", { hasText: "انتهت الفحوصات المجانية" })).toBeVisible();
@@ -71,6 +76,11 @@ test("statuses appear by themselves right after generating", async ({ page }) =>
     await page.locator("#f-only").fill("tn");
     await page.getByRole("radio", { name: "ثلاثي" }).check();
     await submitAuto(page);
+    // Only the free ones show, until the switch is turned off.
+    await expect(page.getByText("متاحة غالباً: 4 · محجوزة: 4 · غير محسومة: 0")).toBeVisible();
+    await expect(page.locator(".names .name")).toHaveCount(4);
+    await expect(page.locator(".names .tag.unconfirmed").first()).toHaveText("متاح غالباً");
+    await all(page);
     await expect(page.locator(".names .tag.taken")).toHaveCount(4);
     await expect(page.locator(".names .tag.unconfirmed")).toHaveCount(4);
     await expect(page.locator(".tag.unchecked")).toHaveCount(0);
@@ -80,10 +90,12 @@ test("statuses appear by themselves right after generating", async ({ page }) =>
   // Two free checks are left: the next list gets them, then says why it stopped.
   await submitAuto(page);
   await expect(page.locator(".msg.warn", { hasText: "انتهت الفحوصات المجانية" })).toHaveCount(1);
+  await all(page);
   await expect(page.locator(".tag.unchecked")).toHaveCount(6);
 
   const u = await createUser();
   await login(page, u.email);
+  await list(page);
   await pick();
   await expect(page.getByText("12 فحص")).toBeVisible();
   await admin.auth.admin.deleteUser(u.id);
@@ -99,7 +111,7 @@ test("auto hunt runs on the server and goes on with the page closed", async ({ p
   const u = await createUser();
   await admin.from("subscriptions").update({ plan_id: "pro" }).eq("user_id", u.id);
   await login(page, u.email);
-  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await page.getByRole("radio", { name: /^المتاحة فقط/ }).check();
   await page.locator("summary").first().click();
   await page.locator("#f-exclude").fill("rpx");
   await page.locator("#f-target").selectOption("20");
@@ -121,13 +133,21 @@ test("auto hunt runs on the server and goes on with the page closed", async ({ p
 
   // While TikTok is paused the hunt waits, survives, and one hunt at a time is the rule.
   await admin.from("provider_state").update({ paused_until: new Date(Date.now() + 60_000).toISOString() }).eq("platform", "tiktok");
-  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await page.getByRole("radio", { name: /^المتاحة فقط/ }).check();
   await submitAuto(page);
   await expect.poll(async () => (await hunt()).waiting).toBe("paused");
   await expect(page.locator('[data-hunt="running"]')).toBeVisible();
   await expect(page.locator(".form button.primary")).toBeDisabled();
   const again = await page.evaluate(async (params) => (await fetch("/api/hunts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ params, target: 5 }) })).status, (await hunt()).params);
   expect(again).toBe(409);
+
+  // Without the profile page a hunt cannot tell private names apart, so it waits as well.
+  await admin.from("provider_state").update({ paused_until: null, page_paused_until: new Date(Date.now() + 60_000).toISOString() }).eq("platform", "tiktok");
+  await admin.from("hunts").update({ lease_until: new Date().toISOString() }).eq("id", (await hunt()).id);
+  const before = (await hunt()).checked;
+  await wake();
+  expect(await hunt()).toMatchObject({ waiting: "paused", checked: before, status: "running" });
+  await admin.from("provider_state").update({ page_paused_until: null }).eq("platform", "tiktok");
 
   // The wake-up call needs the secret; with it the hunt goes on where it was.
   expect((await wake("wrong")).status).toBe(401);
@@ -145,7 +165,7 @@ test("auto hunt runs on the server and goes on with the page closed", async ({ p
   await expect(page.getByText("أوقفت الصيد.")).toBeVisible();
   await admin.from("provider_state").update({ paused_until: null }).eq("platform", "tiktok");
   await page.goto("/ar/hunt");
-  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
+  await page.getByRole("radio", { name: /^المتاحة فقط/ }).check();
   await page.locator("summary").first().click();
   await page.locator("#f-only").fill("tn");
   await page.getByRole("radio", { name: "ثلاثي" }).check();
@@ -159,11 +179,11 @@ test("auto hunt runs on the server and goes on with the page closed", async ({ p
   await page.locator("#f-only").fill("tk");
   await page.getByLabel("الخانة 1").fill("");
   await submitAuto(page);
-  await expect(page.locator(".names .tag.taken")).not.toHaveCount(0);
-  await expect(page.locator(".tag.unchecked")).toHaveCount(0);
-  await page.getByLabel(/^أخفِ المحجوز/).check();
-  await expect(page.locator(".names .tag.taken")).toHaveCount(0);
   await expect(page.locator(".names .tag.unconfirmed")).not.toHaveCount(0);
+  await expect(page.getByText("غير محسومة: 0")).toBeVisible();
+  await expect(page.locator(".names .tag.taken")).toHaveCount(0);
+  await all(page);
+  await expect(page.locator(".names .tag.taken")).not.toHaveCount(0);
   await admin.auth.admin.deleteUser(u.id);
 });
 
@@ -349,6 +369,7 @@ test("a busy site makes the check wait and carry on by itself", async ({ page })
   await login(page, u.email);
   await page.getByLabel("الخانة 1").fill("n");
   await page.getByLabel("الخانة 2").fill("a"); // the stub gives other second letters a meaning
+  await list(page);
   await page.locator("#f-count").selectOption("20");
   await submit(page);
   await expect(page.locator(".name")).toHaveCount(20);
@@ -366,6 +387,7 @@ test("a 429 pauses checks for everyone and keeps quota and status", async ({ pag
   const u = await createUser();
   await login(page, u.email);
   await page.getByLabel("الخانة 1").fill("r");
+  await list(page);
   await page.locator("#f-count").selectOption("10");
   await submit(page);
   await expect(page.locator(".name")).toHaveCount(10);

@@ -38,7 +38,7 @@ export async function latestHunt(db: SupabaseClient, recent = false): Promise<Hu
   const [hunt] = must(await db.from("hunts").select(HUNT_COLUMNS).order("created_at", { ascending: false }).limit(1)) as unknown as HuntRow[];
   if (!hunt || (recent && hunt.status === "done" && Date.now() - Date.parse(hunt.updated_at) > 86_400_000)) return null;
   const rows = must(await db.from("results").select(`${RESULT_COLUMNS}, favorites(result_id)`).eq("search_id", hunt.search_id)
-    .in("status", ["unconfirmed", "available_confirmed"]).not("last_checked_at", "is", null)
+    .or("status.eq.available_confirmed,and(status.eq.unconfirmed,reason.eq.no_account_found)").not("last_checked_at", "is", null)
     .order("last_checked_at").limit(200)) as unknown as (ResultRow & { favorites: unknown })[];
   return {
     hunt,

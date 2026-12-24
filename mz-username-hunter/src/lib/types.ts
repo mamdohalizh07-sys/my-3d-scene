@@ -41,3 +41,7 @@ export interface HuntRow {
   status: "running" | "done"; ending: string | null; waiting: string | null; created_at: string; updated_at: string;
 }
 export interface HuntReply { hunt: HuntRow; rows: ResultRow[] }
+
+/** Worth showing as "likely free": no account at all, or the user's own try worked. */
+export const isLikelyFree = (r: { status: string; reason: string }) =>
+  r.status === "available_confirmed" || (r.status === "unconfirmed" && r.reason === "no_account_found");
