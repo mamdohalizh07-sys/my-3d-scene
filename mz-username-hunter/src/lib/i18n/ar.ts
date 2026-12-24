@@ -42,7 +42,7 @@ export const ar = {
     chars: "الأحرف المستخدمة", letters: "حروف a-z", digits: "أرقام 0-9", symbol: "الرمز {s}", symbolsRandomOnly: "الرموز متاحة مع الأسلوب العشوائي فقط.",
     advanced: "شروط إضافية",
     only: "استخدم هذه فقط", onlyHint: "مثال: mzkx7", include: "لازم يحتوي على", includeHint: "مثال: m7", exclude: "استبعد", excludeHint: "مثال: 0ol1",
-    count: "عدد الأسماء", submit: "ابدأ الصيد", working: "جارٍ التوليد…",
+    count: "عدد الأسماء", autoCheck: "أظهر حالة كل اسم مباشرة بعد التوليد", submit: "ابدأ الصيد", working: "جارٍ التوليد…",
     guestNote: "تجربة بدون حساب: حتى {n} اسماً، ولا تُحفظ النتائج.", guestChecks: "تقدر تفحص {n} أسماء TikTok يومياً مجاناً.", guestCta: "أنشئ حساباً مجانياً لحفظ أسمائك",
     remaining: "المتبقي اليوم: {gen} توليد، {check} فحص",
     resultsTitle: "النتائج", found: "{n} اسماً جديداً",

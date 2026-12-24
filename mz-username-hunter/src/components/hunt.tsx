@@ -29,6 +29,8 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
   const max = member?.maxBatch ?? GUEST_MAX;
   const [count, setCount] = useState(Math.min(20, max));
   const [left, setLeft] = useState({ gen: member?.genLeft ?? 0, check: member?.checkLeft ?? 0 });
+  const [auto, setAuto] = useState(true);
+  const [run, setRun] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [guest, setGuest] = useState<{ platform: Platform; names: { username: string; score: number }[] } | null>(null);
@@ -65,6 +67,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
     }
     if (!member) {
       const r = generate(parsed.data);
+      setRun((n) => n + 1);
       setGuest({ platform, names: r.candidates });
       setExhausted(r.exhausted);
     } else {
@@ -157,6 +160,9 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
             {[...new Set([10, 20, 50, 100, 200, 500, max])].filter((n) => n <= max).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>
+        {rules.autoCheck && (member || guestChecks) && (
+          <label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />{h.autoCheck}</label>
+        )}
         {error && <p className="msg err" role="alert">{error}</p>}
         <button className="btn primary block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{h.working}</> : h.submit}</button>
         <p className="small muted">{member ? fill(h.remaining, { gen: num(left.gen), check: num(left.check) }) : `${fill(h.guestNote, { n: GUEST_MAX })}${guestChecks ? ` ${fill(h.guestChecks, { n: GUEST_CHECKS })}` : ""}`}</p>
@@ -172,9 +178,9 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         {total === 0 ? <p className="msg warn" role="status">{h.none}</p> : exhausted && total !== undefined && <p className="msg">{h.exhausted}</p>}
         {total === undefined && <div className="panel empty"><p>{h.empty}</p></div>}
         {!member && !!total && (
-          <><GuestNames names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
+          <><GuestNames key={run} auto={auto} names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
         )}
-        {member && !!total && <NameList key={reply!.searchId} initial={reply!.results} onQuota={(check) => setLeft((l) => ({ ...l, check }))} />}
+        {member && !!total && <NameList key={reply!.searchId} auto={auto && left.check > 0} initial={reply!.results} onQuota={(check) => setLeft((l) => ({ ...l, check }))} />}
       </section>
     </div>
   );

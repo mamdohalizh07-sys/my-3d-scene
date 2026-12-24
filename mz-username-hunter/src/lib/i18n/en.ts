@@ -44,7 +44,7 @@ export const en: Dict = {
     chars: "Characters to use", letters: "Letters a-z", digits: "Digits 0-9", symbol: "Symbol {s}", symbolsRandomOnly: "Symbols work with the random style only.",
     advanced: "More conditions",
     only: "Use only these", onlyHint: "Example: mzkx7", include: "Must contain", includeHint: "Example: m7", exclude: "Leave out", excludeHint: "Example: 0ol1",
-    count: "How many names", submit: "Start hunting", working: "Generating…",
+    count: "How many names", autoCheck: "Show each name's status right after generating", submit: "Start hunting", working: "Generating…",
     guestNote: "Trying without an account: up to {n} names, and nothing is saved.", guestChecks: "You can check {n} TikTok names a day for free.", guestCta: "Create a free account to save your names",
     remaining: "Left today: {gen} names, {check} checks",
     resultsTitle: "Results", found: "{n} new names",

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { RULES } from "@/lib/platforms";
 import { CHECK_BATCH, type CheckReply, type GuestCheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
 import { call, fill, RequestError, Time, useErrorText, useUi } from "./i18n";
@@ -19,60 +19,89 @@ function useCopy() {
   }, [t, toast]);
 }
 
+/** Runs once after the list appears; leaving before that cancels it. */
+function useAutoStart(on: boolean, start: () => void) {
+  const run = useEffectEvent(start);
+  const [wanted] = useState(on); // later changes of the switch are for the next list
+  useEffect(() => {
+    if (!wanted) return;
+    const id = setTimeout(() => run(), 0);
+    return () => clearTimeout(id);
+  }, [wanted]);
+}
+
 /** Names from the guest trial: nothing is stored, a check answers on the spot. */
-export function GuestNames({ names, canCheck }: { names: { username: string; score: number }[]; canCheck: boolean }) {
+export function GuestNames({ names, canCheck, auto }: { names: { username: string; score: number }[]; canCheck: boolean; auto: boolean }) {
   const { t } = useUi();
   const errorText = useErrorText();
   const copy = useCopy();
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [running, setRunning] = useState(false);
+  const [message, setMessage] = useState("");
   const [answers, setAnswers] = useState<Record<string, GuestCheckReply>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
-  async function check(username: string) {
-    setBusy(username);
-    setNotes((n) => ({ ...n, [username]: "" }));
-    try {
-      const r = await call<GuestCheckReply>("/api/guest-check", "POST", { username });
-      if (r.completed) setAnswers((a) => ({ ...a, [username]: r }));
-      else setNotes((n) => ({ ...n, [username]: t.reason[r.reason] }));
-    } catch (e) {
-      setNotes((n) => ({ ...n, [username]: errorText(e) }));
-    } finally {
-      setBusy("");
-    }
+  /** Three at a time. The first refusal ends the run and is explained once. */
+  async function check(list: string[]) {
+    const queue = [...list];
+    let halted = false;
+    setRunning(true);
+    setMessage("");
+    const mark = (u: string, on: boolean) => setBusy((b) => { const n = new Set(b); if (on) n.add(u); else n.delete(u); return n; });
+    const halt = (text: string) => { halted = true; setMessage(text); };
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length && !halted && !gone.current) {
+        const username = queue.shift()!;
+        mark(username, true);
+        try {
+          const r = await call<GuestCheckReply>("/api/guest-check", "POST", { username });
+          if (r.completed) setAnswers((a) => ({ ...a, [username]: r }));
+          else halt(t.reason[r.reason]);
+        } catch (e) {
+          halt(errorText(e));
+        }
+        mark(username, false);
+      }
+    }));
+    setRunning(false);
   }
+  useAutoStart(auto && canCheck, () => check(names.map((n) => n.username)));
 
   return (
-    <ul className="names guest">
-      {names.map((n) => {
-        const a = answers[n.username];
-        return (
-          <li className="name" key={n.username} data-name={n.username}>
-            <div>
-              <div className="handle">{n.username}</div>
-              <div className="meta"><StatusTag t={t} status={a?.status ?? "unchecked"} /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span>{a && <><br />{t.reason[a.reason]}</>}</div>
-            </div>
-            <div className="row" style={{ flexWrap: "nowrap", gap: ".25rem" }}>
-              {canCheck && !a && (
-                <button type="button" className="btn sm" disabled={!!busy} aria-label={`${t.result.check}: ${n.username}`} onClick={() => check(n.username)}>
-                  {busy === n.username ? <><span className="spin" aria-hidden="true" />{t.result.checking}</> : t.result.check}
-                </button>
-              )}
-              {a?.status === "unconfirmed" && (
-                <a className="btn sm" href={RULES.tiktok.profileUrl(n.username)} target="_blank" rel="noopener noreferrer" aria-label={`${t.result.openTikTok}: ${n.username}`}>{t.result.openTikTok}</a>
-              )}
-              <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
-            </div>
-            {notes[n.username] && <p className="note" role="status">{notes[n.username]}</p>}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="stack">
+      {message && <p className="msg warn small" role="status">{message}</p>}
+      <ul className="names guest">
+        {names.map((n) => {
+          const a = answers[n.username];
+          return (
+            <li className="name" key={n.username} data-name={n.username}>
+              <div>
+                <div className="handle">{n.username}</div>
+                <div className="meta"><StatusTag t={t} status={a?.status ?? "unchecked"} /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span>{a && <><br />{t.reason[a.reason]}</>}</div>
+              </div>
+              <div className="row" style={{ flexWrap: "nowrap", gap: ".25rem" }}>
+                {canCheck && !a && (
+                  <button type="button" className="btn sm" disabled={running} aria-label={`${t.result.check}: ${n.username}`} onClick={() => check([n.username])}>
+                    {busy.has(n.username) ? <><span className="spin" aria-hidden="true" />{t.result.checking}</> : t.result.check}
+                  </button>
+                )}
+                {a?.status === "unconfirmed" && (
+                  <a className="btn sm" href={RULES.tiktok.profileUrl(n.username)} target="_blank" rel="noopener noreferrer" aria-label={`${t.result.openTikTok}: ${n.username}`}>{t.result.openTikTok}</a>
+                )}
+                <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
-export function NameList({ initial, onQuota, dropUnfavorited }: {
-  initial: ResultRow[]; onQuota?: (remaining: number) => void; dropUnfavorited?: boolean;
+export function NameList({ initial, onQuota, dropUnfavorited, auto = false }: {
+  /** Check every unchecked name as soon as the list appears. */
+  auto?: boolean; initial: ResultRow[]; onQuota?: (remaining: number) => void; dropUnfavorited?: boolean;
 }) {
   const { t, toast } = useUi();
   const router = useRouter();
@@ -164,6 +193,7 @@ export function NameList({ initial, onQuota, dropUnfavorited }: {
   }
 
   const checkable = rows.filter((r) => RULES[r.platform].autoCheck && !r.last_checked_at);
+  useAutoStart(auto && checkable.length > 0, () => check(checkable));
 
   return (
     <div className="stack">

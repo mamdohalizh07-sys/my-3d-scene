@@ -2,7 +2,14 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { admin, createUser, login, mailLink, newEmail, PASSWORD } from "./helpers";
 
-const submit = (p: import("@playwright/test").Page) => p.locator(".form button.primary").click();
+type Page = import("@playwright/test").Page;
+const submitAuto = (p: Page) => p.locator(".form button.primary").click();
+/** Generates without the automatic check, for tests that check by hand. */
+const submit = async (p: Page) => {
+  const auto = p.getByLabel("أظهر حالة كل اسم مباشرة");
+  if (await auto.count()) await auto.uncheck();
+  await submitAuto(p);
+};
 
 test("guest hunts from the home page without an account", async ({ page }) => {
   const errors: string[] = [];
@@ -47,13 +54,39 @@ test("guest checks TikTok names without an account, up to a daily limit", async 
   for (let i = 0; i < 5; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
   expect(await ask("nab")).toMatchObject({ http: 429, error: { code: "quota_guest" } });
   await page.getByRole("button", { name: "تحقق: ntn" }).click();
-  await expect(page.locator('[data-name="ntn"] .note')).toContainText("انتهت الفحوصات المجانية");
+  await expect(page.locator(".msg.warn", { hasText: "انتهت الفحوصات المجانية" })).toBeVisible();
   expect((await request.post("/api/guest-check", { data: { username: "abc" }, headers: { origin: "https://evil.example" } })).status()).toBe(403);
 
   await page.getByRole("radio", { name: "Snapchat" }).check();
   await submit(page);
   await expect(page.locator(".name").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^تحقق: / })).toHaveCount(0);
+});
+
+test("statuses appear by themselves right after generating", async ({ page }) => {
+  await admin.from("provider_state").update({ paused_until: null, page_paused_until: null }).eq("platform", "tiktok");
+  await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 250)).join(".")}` });
+  const pick = async () => {
+    await page.locator("summary").first().click();
+    await page.locator("#f-only").fill("tn");
+    await page.getByRole("radio", { name: "ثلاثي" }).check();
+    await submitAuto(page);
+    await expect(page.locator(".names .tag.taken")).toHaveCount(4);
+    await expect(page.locator(".names .tag.unconfirmed")).toHaveCount(4);
+    await expect(page.locator(".tag.unchecked")).toHaveCount(0);
+  };
+  await page.goto("/ar");
+  await pick();
+  // Two free checks are left: the next list gets them, then says why it stopped.
+  await submitAuto(page);
+  await expect(page.locator(".msg.warn", { hasText: "انتهت الفحوصات المجانية" })).toHaveCount(1);
+  await expect(page.locator(".tag.unchecked")).toHaveCount(6);
+
+  const u = await createUser();
+  await login(page, u.email);
+  await pick();
+  await expect(page.getByText("12 فحص")).toBeVisible();
+  await admin.auth.admin.deleteUser(u.id);
 });
 
 test("impossible and invalid conditions explain themselves", async ({ page }) => {
