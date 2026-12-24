@@ -18,6 +18,37 @@ test("guest hunts from the home page without an account", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("guest checks TikTok names without an account, up to a daily limit", async ({ page, request }) => {
+  await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 250)).join(".")}` });
+  await page.goto("/ar");
+  await page.locator("summary").first().click();
+  await page.locator("#f-only").fill("tn");
+  await page.getByRole("radio", { name: "ثلاثي" }).check();
+  await submit(page);
+  await expect(page.locator(".name")).toHaveCount(8);
+  await page.getByRole("button", { name: "تحقق: ttt" }).click();
+  await expect(page.locator('[data-name="ttt"] .tag.taken')).toBeVisible();
+  await page.getByRole("button", { name: "تحقق: nnn" }).click();
+  await expect(page.locator('[data-name="nnn"] .tag.unconfirmed')).toBeVisible();
+  await expect(page.locator('[data-name="nnn"]')).toContainText("لا يثبت التوفر");
+
+  const ask = (username: string) => page.evaluate(async (u) => {
+    const r = await fetch("/api/guest-check", { method: "POST", body: JSON.stringify({ username: u }) });
+    return { http: r.status, ...(await r.json()) };
+  }, username);
+  expect(await ask("no spaces")).toMatchObject({ http: 200, status: "invalid" }); // free, never sent out
+  for (let i = 0; i < 8; i++) expect(await ask("nab")).toMatchObject({ http: 200, status: "unconfirmed" });
+  expect(await ask("nab")).toMatchObject({ http: 429, error: { code: "quota_guest" } });
+  await page.getByRole("button", { name: "تحقق: ntn" }).click();
+  await expect(page.locator('[data-name="ntn"] .note')).toContainText("انتهت الفحوصات المجانية");
+  expect((await request.post("/api/guest-check", { data: { username: "abc" }, headers: { origin: "https://evil.example" } })).status()).toBe(403);
+
+  await page.getByRole("radio", { name: "Snapchat" }).check();
+  await submit(page);
+  await expect(page.locator(".name").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^تحقق: / })).toHaveCount(0);
+});
+
 test("impossible and invalid conditions explain themselves", async ({ page }) => {
   await page.goto("/ar");
   await page.getByLabel("حروف a-z").uncheck();

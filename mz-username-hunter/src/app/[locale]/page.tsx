@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Hunt } from "@/components/hunt";
 import { StatusTag } from "@/components/status";
+import { accountsEnabled } from "@/lib/env";
 import { pageLocale, type LocaleParams } from "@/lib/server/page";
 import { getSession } from "@/lib/server/session";
 
@@ -15,7 +16,7 @@ export default async function Home({ params }: LocaleParams) {
         <p>{h.lead}</p>
         {user && <div><Link className="btn primary" href={`/${locale}/hunt`}>{t.hunt.submit}</Link></div>}
       </div>
-      {!user && <Hunt />}
+      {!user && <Hunt guestChecks={accountsEnabled} />}
       <section className="band stack">
         <h2>{h.truthTitle}</h2>
         <p className="muted">{h.truthLead}</p>

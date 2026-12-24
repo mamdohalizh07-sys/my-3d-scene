@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Platform } from "../platforms";
-import { RESULT_COLUMNS, type CheckReply, type ResultRow } from "../types";
+import { validateUsername, type Platform } from "../platforms";
+import { RESULT_COLUMNS, type CheckReply, type GuestCheckReply, type ResultRow } from "../types";
 import { createSnapchatVerifier } from "../verify/snapchat";
 import { createTikTokVerifier } from "../verify/tiktok";
 import type { CheckOutcome, PlatformVerifier } from "../verify/types";
@@ -16,6 +16,38 @@ const verifiers: Record<Platform, PlatformVerifier> = {
 const skipped = (reason: CheckOutcome["reason"]): CheckOutcome => ({
   status: "unconfirmed", method: "none", reason, completed: false,
 });
+
+/** The platform asked us to stop: stop for everybody. */
+async function pauseProvider(admin: SupabaseClient, platform: Platform, outcome: CheckOutcome) {
+  if (!outcome.pauseSeconds) return;
+  must(await admin.from("provider_state").update({
+    paused_until: new Date(Date.now() + outcome.pauseSeconds * 1000).toISOString(),
+    reason: outcome.reason,
+    updated_at: new Date().toISOString(),
+  }).eq("platform", platform));
+  await logError(`verify/${platform}`, `provider answered "${outcome.reason}"; checks paused`, {
+    http_status: outcome.httpStatus ?? null, pause_seconds: outcome.pauseSeconds,
+  });
+}
+
+/** One TikTok check for a visitor. Same switches, pauses and limits as members. */
+export async function checkAsGuest(admin: SupabaseClient, username: string, takeTurn: () => Promise<boolean>): Promise<GuestCheckReply> {
+  const reply = ({ status, reason, completed }: CheckOutcome): GuestCheckReply => ({ status, reason, completed });
+  if (validateUsername("tiktok", username)) return { status: "invalid", reason: "rule_violation", completed: true };
+  const settings = must(await admin.from("app_settings").select("*").single());
+  if (!settings.tiktok_check_enabled) return reply(skipped("disabled"));
+  const { paused_until } = must(await admin.from("provider_state").select("paused_until").eq("platform", "tiktok").single());
+  if (paused_until && new Date(paused_until) > new Date()) return reply(skipped("paused"));
+  if (!(await takeTurn())) throw new ApiError("quota_guest", 429);
+  // Visitors share at most half of the site's budget, so members always get through.
+  const perMinute = settings.global_checks_per_minute;
+  if (!(await rateLimit("provider:tiktok:guests", Math.floor(perMinute / 2))) || !(await rateLimit("provider:tiktok", perMinute))) {
+    return reply(skipped("rate_limited"));
+  }
+  const outcome = await verifiers.tiktok.check(username);
+  await pauseProvider(admin, "tiktok", outcome);
+  return reply(outcome);
+}
 
 /** Checks the caller's own results one after another. */
 export async function checkResults(admin: SupabaseClient, userId: string, ids: string[]): Promise<CheckReply> {
@@ -84,14 +116,7 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
 
     if (outcome.pauseSeconds) {
       paused.add(row.platform);
-      must(await admin.from("provider_state").update({
-        paused_until: new Date(Date.now() + outcome.pauseSeconds * 1000).toISOString(),
-        reason: outcome.reason,
-        updated_at: new Date().toISOString(),
-      }).eq("platform", row.platform));
-      await logError(`verify/${row.platform}`, `provider answered "${outcome.reason}"; checks paused`, {
-        http_status: outcome.httpStatus ?? null, pause_seconds: outcome.pauseSeconds,
-      });
+      await pauseProvider(admin, row.platform, outcome);
     }
 
     if (started || outcome.completed) {

@@ -32,7 +32,7 @@ export const en: Dict = {
     tiktok: "Automatic checks through TikTok's official oEmbed endpoint. It proves a name is taken and never claims one is free.",
     snapchat: "Snapchat offers no official way to check, so we show candidates that follow its rules and you confirm inside the app.",
     joinTitle: "Keep your catch",
-    joinText: "A free account saves your names, never repeats them, and unlocks checks, favorites and export.",
+    joinText: "A free account saves your names, never repeats them, and unlocks favorites, export and more checks.",
   },
   hunt: {
     title: "Hunt",
@@ -45,7 +45,7 @@ export const en: Dict = {
     advanced: "More conditions",
     only: "Use only these", onlyHint: "Example: mzkx7", include: "Must contain", includeHint: "Example: m7", exclude: "Leave out", excludeHint: "Example: 0ol1",
     count: "How many names", submit: "Start hunting", working: "Generating…",
-    guestNote: "Trying without an account: up to {n} names, and nothing is saved.", guestCta: "Create a free account to save and check",
+    guestNote: "Trying without an account: up to {n} names, and nothing is saved.", guestChecks: "You can check {n} TikTok names a day for free.", guestCta: "Create a free account to save your names",
     remaining: "Left today: {gen} names, {check} checks",
     resultsTitle: "Results", found: "{n} new names",
     exhausted: "That is every new name matching your conditions. Loosen them to get more.",
@@ -147,7 +147,7 @@ export const en: Dict = {
   errors: {
     not_configured: "Accounts and the database aren't enabled on this copy yet.", unauthenticated: "Your session ended. Log in again.", forbidden: "This page is for admins only.", suspended: "Your account is suspended. Reach us through the contact page.",
     bad_request: "Check the fields and try again.", bad_origin: "Open the site from its own address and try again.", too_many_requests: "That was a lot of requests. Wait a minute and carry on.", not_found: "That item no longer exists.",
-    quota_generate: "Today's generation limit is used up. It resets at midnight UTC.", quota_check: "Today's check limit is used up. It resets at midnight UTC.", favorites_limit: "Your favorites are full for this plan. Remove one or request an upgrade.",
+    quota_generate: "Today's generation limit is used up. It resets at midnight UTC.", quota_check: "Today's check limit is used up. It resets at midnight UTC.", quota_guest: "Today's free checks on your network are used up. Create a free account to continue.", favorites_limit: "Your favorites are full for this plan. Remove one or request an upgrade.",
     generation_disabled: "Generation is paused for maintenance.", batch_too_large: "Your plan allows fewer names at once.", self_change: "You can't change your own role, or suspend or delete yourself here.", last_admin: "You are the only admin. Appoint another before deleting your account.",
     wrong_password: "That password doesn't match.", server_error: "Something failed on our side and was logged. Try again shortly.", offline: "Couldn't connect. Check your internet and try again.",
     no_characters: "Choose letters or digits at least.", symbol_not_allowed: "That symbol isn't allowed on this platform.", include_too_long: "More required characters than the name has room for.", include_excluded: "At least one character is both required and left out.", bad_characters: "Use English letters and digits only.",
@@ -158,7 +158,7 @@ export const en: Dict = {
     updated: "First draft. Have a legal professional review it before launching commercially.", contact: "Questions about your data:", contactFallback: "contact and report page",
     privacy: [
       ["What we collect", "Your email and the name you enter, the usernames you generate and their check results, favorites, activity history and daily usage counts. Your password is handled by Supabase in hashed form and we never see it."],
-      ["What we don't collect", "We never ask for your TikTok or Snapchat login and use no advertising trackers. Cookies are for your session, language and theme only."],
+      ["What we don't collect", "We never ask for your TikTok or Snapchat login and use no advertising trackers. Cookies are for your session, language and theme only. When you check a name without an account we temporarily keep a scrambled code made from your network address to count the daily limit, never the address itself."],
       ["Who we share with", "When you check a TikTok name we send only that name to TikTok's official endpoint, with nothing about you. Data is stored with our database provider Supabase and our hosting provider."],
       ["Your rights", "Export your names from My names, and delete your account with all its data instantly from Account. Error logs are cleared periodically after 90 days."],
     ],

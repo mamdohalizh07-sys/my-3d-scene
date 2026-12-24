@@ -9,7 +9,7 @@ import { getSession, type Session } from "./session";
 
 export type ErrorCode =
   | "not_configured" | "unauthenticated" | "forbidden" | "suspended" | "bad_request" | "bad_origin"
-  | "too_many_requests" | "not_found" | "quota_generate" | "quota_check" | "favorites_limit"
+  | "too_many_requests" | "not_found" | "quota_generate" | "quota_check" | "quota_guest" | "favorites_limit"
   | "generation_disabled" | "batch_too_large" | "self_change" | "last_admin" | "wrong_password" | "server_error";
 
 export class ApiError extends Error {
@@ -22,7 +22,7 @@ export const fail = (code: ErrorCode, status: number, details: Record<string, un
   NextResponse.json({ error: { code, ...details } }, { status });
 
 /** Only the site itself may call state-changing endpoints with the user's cookies. */
-function sameOrigin(req: NextRequest): boolean {
+export function sameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return req.headers.get("sec-fetch-site") === "same-origin";
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");

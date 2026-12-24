@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { generate, generateSchema, LENGTHS, STYLES, type Style } from "@/lib/generator";
 import { num } from "@/lib/i18n";
 import { PLATFORMS, RULES, type Platform } from "@/lib/platforms";
-import type { ResultRow } from "@/lib/types";
+import { GUEST_CHECKS, type ResultRow } from "@/lib/types";
 import { call, fill, RequestError, useErrorText, useUi } from "./i18n";
 import { GuestNames, NameList } from "./names";
 
@@ -12,7 +12,7 @@ const GUEST_MAX = 20;
 type Length = (typeof LENGTHS)[number];
 interface Reply { searchId: string; results: ResultRow[]; exhausted: boolean; limitedByQuota: boolean; remaining: number }
 
-export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number; checkLeft: number } }) {
+export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number } }) {
   const { t, locale } = useUi();
   const h = t.hunt;
   const errorText = useErrorText();
@@ -31,7 +31,7 @@ export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number;
   const [left, setLeft] = useState({ gen: member?.genLeft ?? 0, check: member?.checkLeft ?? 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [guest, setGuest] = useState<{ username: string; score: number }[] | null>(null);
+  const [guest, setGuest] = useState<{ platform: Platform; names: { username: string; score: number }[] } | null>(null);
   const [reply, setReply] = useState<Reply | null>(null);
   const [exhausted, setExhausted] = useState(false);
   const cells = useRef<(HTMLInputElement | null)[]>([]);
@@ -65,7 +65,7 @@ export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number;
     }
     if (!member) {
       const r = generate(parsed.data);
-      setGuest(r.candidates);
+      setGuest({ platform, names: r.candidates });
       setExhausted(r.exhausted);
     } else {
       setBusy(true);
@@ -88,7 +88,7 @@ export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number;
     });
   }
 
-  const total = member ? reply?.results.length : guest?.length;
+  const total = member ? reply?.results.length : guest?.names.length;
   const seg = <T extends string | number>(name: string, values: readonly T[], value: T, set: (v: T) => void, label: (v: T) => React.ReactNode) => (
     <div className="seg">
       {values.map((v) => (
@@ -159,7 +159,7 @@ export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number;
         </div>
         {error && <p className="msg err" role="alert">{error}</p>}
         <button className="btn primary block" disabled={busy}>{busy ? <><span className="spin" aria-hidden="true" />{h.working}</> : h.submit}</button>
-        <p className="small muted">{member ? fill(h.remaining, { gen: num(left.gen), check: num(left.check) }) : fill(h.guestNote, { n: GUEST_MAX })}</p>
+        <p className="small muted">{member ? fill(h.remaining, { gen: num(left.gen), check: num(left.check) }) : `${fill(h.guestNote, { n: GUEST_MAX })}${guestChecks ? ` ${fill(h.guestChecks, { n: GUEST_CHECKS })}` : ""}`}</p>
       </form>
 
       <section className="stack" ref={resultsRef} tabIndex={-1} aria-labelledby="results-title" style={{ outline: "none", scrollMarginTop: 80 }}>
@@ -172,7 +172,7 @@ export function Hunt({ member }: { member?: { maxBatch: number; genLeft: number;
         {total === 0 ? <p className="msg warn" role="status">{h.none}</p> : exhausted && total !== undefined && <p className="msg">{h.exhausted}</p>}
         {total === undefined && <div className="panel empty"><p>{h.empty}</p></div>}
         {!member && !!total && (
-          <><GuestNames names={guest!} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
+          <><GuestNames names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
         )}
         {member && !!total && <NameList key={reply!.searchId} initial={reply!.results} onQuota={(check) => setLeft((l) => ({ ...l, check }))} />}
       </section>

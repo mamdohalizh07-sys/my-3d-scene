@@ -22,5 +22,13 @@ export interface CheckReply {
   stopped: "quota" | "time" | null;
 }
 export const RESULT_COLUMNS = "id, platform, username, score, status, method, reason, last_checked_at, created_at";
+export interface GuestCheckReply {
+  status: NameStatus;
+  reason: CheckReason;
+  /** False when no usable answer came back. */
+  completed: boolean;
+}
+/** Free checks a day for visitors without an account, per network. */
+export const GUEST_CHECKS = 10;
 /** Names per request; the browser sends larger selections in slices. */
 export const CHECK_BATCH = 5;

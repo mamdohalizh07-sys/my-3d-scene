@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RULES } from "@/lib/platforms";
-import { CHECK_BATCH, type CheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
+import { CHECK_BATCH, type CheckReply, type GuestCheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
 import { call, fill, RequestError, Time, useErrorText, useUi } from "./i18n";
 import { Icon } from "./icons";
 import { StatusTag } from "./status";
@@ -19,21 +19,51 @@ function useCopy() {
   }, [t, toast]);
 }
 
-/** Names from the guest trial: nothing is stored, so there is nothing to act on but copy. */
-export function GuestNames({ names }: { names: { username: string; score: number }[] }) {
+/** Names from the guest trial: nothing is stored, a check answers on the spot. */
+export function GuestNames({ names, canCheck }: { names: { username: string; score: number }[]; canCheck: boolean }) {
   const { t } = useUi();
+  const errorText = useErrorText();
   const copy = useCopy();
+  const [busy, setBusy] = useState("");
+  const [answers, setAnswers] = useState<Record<string, GuestCheckReply>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+
+  async function check(username: string) {
+    setBusy(username);
+    setNotes((n) => ({ ...n, [username]: "" }));
+    try {
+      const r = await call<GuestCheckReply>("/api/guest-check", "POST", { username });
+      if (r.completed) setAnswers((a) => ({ ...a, [username]: r }));
+      else setNotes((n) => ({ ...n, [username]: t.reason[r.reason] }));
+    } catch (e) {
+      setNotes((n) => ({ ...n, [username]: errorText(e) }));
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <ul className="names guest">
-      {names.map((n) => (
-        <li className="name" key={n.username}>
-          <div>
-            <div className="handle">{n.username}</div>
-            <div className="meta"><StatusTag t={t} status="unchecked" /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span></div>
-          </div>
-          <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
-        </li>
-      ))}
+      {names.map((n) => {
+        const a = answers[n.username];
+        return (
+          <li className="name" key={n.username} data-name={n.username}>
+            <div>
+              <div className="handle">{n.username}</div>
+              <div className="meta"><StatusTag t={t} status={a?.status ?? "unchecked"} /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span>{a && <><br />{t.reason[a.reason]}</>}</div>
+            </div>
+            <div className="row" style={{ flexWrap: "nowrap", gap: ".25rem" }}>
+              {canCheck && !a && (
+                <button type="button" className="btn sm" disabled={!!busy} aria-label={`${t.result.check}: ${n.username}`} onClick={() => check(n.username)}>
+                  {busy === n.username ? <><span className="spin" aria-hidden="true" />{t.result.checking}</> : t.result.check}
+                </button>
+              )}
+              <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
+            </div>
+            {notes[n.username] && <p className="note" role="status">{notes[n.username]}</p>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
