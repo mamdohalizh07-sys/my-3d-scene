@@ -30,7 +30,8 @@ test("guest checks TikTok names without an account, up to a daily limit", async 
   await expect(page.locator('[data-name="ttt"] .tag.taken')).toBeVisible();
   await page.getByRole("button", { name: "تحقق: nnn" }).click();
   await expect(page.locator('[data-name="nnn"] .tag.unconfirmed')).toBeVisible();
-  await expect(page.locator('[data-name="nnn"]')).toContainText("لا يثبت التوفر");
+  await expect(page.locator('[data-name="nnn"]')).toContainText("حساب خاص");
+  await expect(page.getByRole("link", { name: "افتحه في TikTok: nnn" })).toHaveAttribute("href", "https://www.tiktok.com/@nnn");
 
   const ask = (username: string) => page.evaluate(async (u) => {
     const r = await fetch("/api/guest-check", { method: "POST", body: JSON.stringify({ username: u }) });

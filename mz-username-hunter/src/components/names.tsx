@@ -58,6 +58,9 @@ export function GuestNames({ names, canCheck }: { names: { username: string; sco
                   {busy === n.username ? <><span className="spin" aria-hidden="true" />{t.result.checking}</> : t.result.check}
                 </button>
               )}
+              {a?.status === "unconfirmed" && (
+                <a className="btn sm" href={RULES.tiktok.profileUrl(n.username)} target="_blank" rel="noopener noreferrer" aria-label={`${t.result.openTikTok}: ${n.username}`}>{t.result.openTikTok}</a>
+              )}
               <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
             </div>
             {notes[n.username] && <p className="note" role="status">{notes[n.username]}</p>}
