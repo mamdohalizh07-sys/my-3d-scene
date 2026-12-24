@@ -5,3 +5,8 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Runs Next.js (server pages, API and proxy). Named here because uploads that
+# do not come from Git skip Netlify's framework detection.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
