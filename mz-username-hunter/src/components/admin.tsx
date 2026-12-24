@@ -84,7 +84,7 @@ export function PlanEditor({ plan }: { plan: Plan }) {
   );
 }
 
-export interface AppSettings { generation_enabled: boolean; tiktok_check_enabled: boolean; tiktok_page_check_enabled: boolean; youtube_check_enabled: boolean; global_checks_per_minute: number; recheck_cooldown_seconds: number }
+export interface AppSettings { generation_enabled: boolean; tiktok_check_enabled: boolean; tiktok_page_check_enabled: boolean; global_checks_per_minute: number; recheck_cooldown_seconds: number }
 
 export function SettingsForm({ settings }: { settings: AppSettings }) {
   const { t } = useUi();
@@ -96,11 +96,10 @@ export function SettingsForm({ settings }: { settings: AppSettings }) {
       const d = new FormData(e.currentTarget);
       save("/api/admin/settings", {
         generation_enabled: d.get("generation_enabled") === "on", tiktok_check_enabled: d.get("tiktok_check_enabled") === "on", tiktok_page_check_enabled: d.get("tiktok_page_check_enabled") === "on",
-        youtube_check_enabled: d.get("youtube_check_enabled") === "on",
         global_checks_per_minute: Number(d.get("global_checks_per_minute")), recheck_cooldown_seconds: Number(d.get("recheck_cooldown_seconds")),
       });
     }}>
-      {(["generation_enabled", "tiktok_check_enabled", "tiktok_page_check_enabled", "youtube_check_enabled"] as const).map((k) => (
+      {(["generation_enabled", "tiktok_check_enabled", "tiktok_page_check_enabled"] as const).map((k) => (
         <label className="check" key={k}><input type="checkbox" name={k} defaultChecked={settings[k]} />{s[k]}</label>
       ))}
       <div className="field"><label htmlFor="gpm">{s.global_checks_per_minute}</label><input id="gpm" name="global_checks_per_minute" type="number" min={0} max={600} step={1} required className="input" defaultValue={settings.global_checks_per_minute} /></div>

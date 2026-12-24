@@ -2,9 +2,8 @@ import { DailyChart } from "@/components/chart";
 import { Time } from "@/components/i18n";
 import { num, type Dict } from "@/lib/i18n";
 import type { CheckMethod, NameStatus, Platform } from "@/lib/platforms";
-import { PLATFORMS, RULES } from "@/lib/platforms";
+import { RULES } from "@/lib/platforms";
 import { must } from "@/lib/server/api";
-import { offeredPlatforms } from "@/lib/server/platforms";
 import { pageLocale, requireAdmin, title, type LocaleParams } from "@/lib/server/page";
 import type { Plan } from "@/lib/server/session";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -17,19 +16,12 @@ export default async function Page({ params }: LocaleParams) {
   const db = supabaseAdmin();
   const [s, plansR, stateR, setR] = await Promise.all([
     db.rpc("admin_stats"), db.from("plans").select("*").order("sort_order"),
-    db.from("provider_state").select("platform, paused_until"), db.from("app_settings").select("tiktok_check_enabled, youtube_check_enabled").single(),
+    db.from("provider_state").select("paused_until").eq("platform", "tiktok").single(), db.from("app_settings").select("tiktok_check_enabled").single(),
   ]);
   const stats = must(s) as Record<string, number> & { plans: Record<string, number>; checks_24h: Record<string, number>; daily: { day: string; generated: number; checked: number }[] };
   const plans = must(plansR) as Plan[];
-  const states = must(stateR) as { platform: Platform; paused_until: string | null }[];
-  const settings = must(setR) as Record<string, boolean>;
-  const provider = (p: Platform) => {
-    if (!RULES[p].autoCheck) return a.manualOnly;
-    if (!offeredPlatforms().includes(p)) return a.noKey;
-    if (!settings[`${p}_check_enabled`]) return a.providerOff;
-    const paused = states.find((s) => s.platform === p)?.paused_until;
-    return paused && new Date(paused) > new Date() ? <>{a.providerPaused} <Time iso={paused} /></> : a.providerOk;
-  };
+  const paused = must(stateR).paused_until as string | null;
+  const isPaused = paused !== null && new Date(paused) > new Date();
   const a = t.admin;
   const checks = Object.entries(stats.checks_24h);
   return (
@@ -55,7 +47,8 @@ export default async function Page({ params }: LocaleParams) {
             <div className="tablebox"><table><tbody>{plans.map((p) => <tr key={p.id}><td>{locale === "ar" ? p.name_ar : p.name_en}</td><td><span className="num">{num(stats.plans[p.id] ?? 0)}</span></td></tr>)}</tbody></table></div>
           </section>
           <section className="panel stack"><h2>{a.provider}</h2>
-            {PLATFORMS.map((p) => <p key={p}>{RULES[p].label}: {provider(p)}</p>)}
+            <p>TikTok: {!must(setR).tiktok_check_enabled ? a.providerOff : isPaused ? <>{a.providerPaused} <Time iso={paused!} /></> : a.providerOk}</p>
+            <p>Snapchat: {a.manualOnly}</p>
           </section>
         </div>
       </div>

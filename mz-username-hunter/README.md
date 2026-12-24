@@ -1,6 +1,6 @@
 # MZ USERNAME HUNTER
 
-منصة عربية وإنجليزية لتوليد أسماء المستخدمين القصيرة (3 إلى 6 خانات) لمنصات TikTok وYouTube وSnapchat، وفحصها بنتائج صادقة.
+منصة عربية وإنجليزية لتوليد أسماء المستخدمين القصيرة (3 إلى 6 خانات) لمنصتي TikTok وSnapchat، وفحصها بنتائج صادقة.
 
 **التقنيات:** Next.js 16، React 19، TypeScript، Supabase (Postgres وAuth)، بدون مكتبة واجهات.
 
@@ -15,7 +15,6 @@
 
 - **TikTok:** [oEmbed لملفات المبدعين](https://developers.tiktok.com/doc/embed-creator-profiles). عند 429 أو 403 أو صفحة تحقق يتوقف الفحص للجميع مؤقتاً، بلا إعادة محاولة ولا بروكسي ولا تسجيل دخول.
 - **صفحة الاسم في TikTok (غير رسمية):** خطوة ثانية تكشف الحسابات الخاصة، وتقرأ رمز الحالة والاسم فقط. قد تخالف شروط TikTok وقد تتوقف في أي وقت، وعندها يبقى الفحص الرسمي. تُطفأ من الإدارة ← الحدود.
-- **YouTube:** [channels.list مع forHandle](https://developers.google.com/youtube/v3/docs/channels/list) الرسمية. كل فحص بوحدة من 10,000 يومياً، وعند نفادها يتوقف حتى منتصف الليل بتوقيت المحيط الهادئ. تُمسح الإجابات قبل 30 يوماً حسب سياسة YouTube.
 - **Snapchat:** لا وسيلة رسمية معروفة، فيعمل بوضع المرشحين ولا يتصل بالمنصة إطلاقاً.
 - قواعد التسمية في `src/lib/platforms.ts`. راجعها مع صفحات المساعدة الرسمية قبل الإطلاق.
 
@@ -53,8 +52,7 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | لا | المفتاح العام، والحماية من RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | **نعم** | للخادم فقط، ويتجاوز RLS |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | لا | بريد التواصل الظاهر في الموقع (اختياري) |
-| `YOUTUBE_API_KEY` | **نعم** | يفعّل YouTube. مفتاح من Google Cloud مقيّد بخدمة YouTube Data API v3 |
-| `TIKTOK_OEMBED_URL` و`YOUTUBE_API_URL` | لا | للاختبارات فقط، اتركهما فارغين في الإنتاج |
+| `TIKTOK_OEMBED_URL` | لا | للاختبارات فقط، اتركه فارغاً في الإنتاج |
 
 قيم `NEXT_PUBLIC_` تُدمج وقت البناء، فأعد البناء بعد تغييرها.
 
@@ -102,7 +100,7 @@ npm run test:e2e
 
 - `test`: المولد وقواعد المنصات والفحص والتصدير.
 - `test:db`: صلاحيات RLS والحدود على قاعدة محلية.
-- `test:e2e`: الموقع كاملاً، بما فيه مقاسات الآيفون والآيباد. يحتاج `TIKTOK_OEMBED_URL=http://127.0.0.1:4010/oembed` و`YOUTUBE_API_KEY=test` و`YOUTUBE_API_URL=http://127.0.0.1:4010/youtube` في `.env.local`، ومتصفحاً عبر `npx playwright install chromium`.
+- `test:e2e`: الموقع كاملاً، بما فيه مقاسات الآيفون والآيباد. يحتاج `TIKTOK_OEMBED_URL=http://127.0.0.1:4010/oembed` في `.env.local`، ومتصفحاً عبر `npx playwright install chromium`.
 
 اختبارات قاعدة البيانات والموقع ترفض العمل على قاعدة غير محلية لأنها تنشئ مستخدمين وتحذفهم.
 

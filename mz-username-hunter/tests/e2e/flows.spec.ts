@@ -167,45 +167,6 @@ test("auto hunt runs on the server and goes on with the page closed", async ({ p
   await admin.auth.admin.deleteUser(u.id);
 });
 
-test("youtube: guests, members and hunts, and a used-up quota stops only youtube", async ({ page }) => {
-  await admin.from("provider_state").update({ paused_until: null, page_paused_until: null }).in("platform", ["tiktok", "youtube"]);
-  await admin.from("rate_limits").delete().like("key", "provider:%");
-  await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": `10.${[1, 2, 3].map(() => Math.floor(Math.random() * 250)).join(".")}` });
-  const pick = async () => {
-    await page.getByRole("radio", { name: "YouTube" }).check();
-    await page.locator("summary").first().click();
-    await page.locator("#f-only").fill("tn");
-    await page.getByRole("radio", { name: "ثلاثي" }).check();
-  };
-  await page.goto("/ar");
-  await pick();
-  await submitAuto(page);
-  await expect(page.locator(".names .tag.taken")).toHaveCount(4);
-  await expect(page.locator(".names .tag.unconfirmed")).toHaveCount(4);
-  await expect(page.getByRole("link", { name: "افتحه في YouTube: nnn" })).toHaveAttribute("href", "https://www.youtube.com/@nnn");
-
-  const u = await createUser();
-  await login(page, u.email);
-  await pick();
-  await page.getByRole("radio", { name: /^صيد تلقائي/ }).check();
-  await page.locator("#f-target").selectOption("5");
-  await submitAuto(page);
-  await expect(page.getByText("هذه كل الأسماء الجديدة التي تطابق شروطك", { exact: false })).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".names .tag.unconfirmed")).toHaveCount(4);
-
-  await page.getByRole("radio", { name: /^قائمة/ }).check();
-  await page.locator("#f-only").fill("");
-  await page.locator("#f-count").selectOption("10");
-  await page.getByLabel("الخانة 1").fill("q");
-  await submitAuto(page);
-  await expect(page.locator(".note").first()).toBeVisible();
-  const { data } = await admin.from("provider_state").select("platform, paused_until").in("platform", ["tiktok", "youtube"]).order("platform");
-  expect(data!.find((x) => x.platform === "youtube")!.paused_until).not.toBeNull();
-  expect(data!.find((x) => x.platform === "tiktok")!.paused_until).toBeNull();
-  await admin.from("provider_state").update({ paused_until: null }).eq("platform", "youtube");
-  await admin.auth.admin.deleteUser(u.id);
-});
-
 test("impossible and invalid conditions explain themselves", async ({ page }) => {
   await page.goto("/ar");
   await page.getByLabel("حروف a-z").uncheck();

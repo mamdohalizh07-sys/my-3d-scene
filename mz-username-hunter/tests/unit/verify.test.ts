@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTikTokVerifier } from "@/lib/verify/tiktok";
 import { createSnapchatVerifier } from "@/lib/verify/snapchat";
-import { createYouTubeVerifier, secondsToPacificMidnight } from "@/lib/verify/youtube";
 import { csvCell, toCsv } from "@/lib/export";
 
 const reply = (status: number, body: unknown, headers = {}) =>
@@ -94,31 +93,5 @@ describe("csv", () => {
     expect(csvCell('a"b')).toBe('"a""b"');
     expect(csvCell("=1+1")).toBe(`"'=1+1"`);
     expect(toCsv(["h"], []).charCodeAt(0)).toBe(0xfeff);
-  });
-});
-
-describe("youtube verifier", () => {
-  const yt = (f: ReturnType<typeof reply>, apiKey: string | undefined = "k", name = "abcd") =>
-    createYouTubeVerifier({ apiKey, fetchImpl: f as unknown as typeof fetch }).check(name);
-  const list = (items?: unknown[]) => ({ kind: "youtube#channelListResponse", items });
-  it("a channel = taken, none = unconfirmed, and the key stays out of the address", async () => {
-    const f = reply(200, list([{ id: "UC1" }]));
-    expect(await yt(f)).toMatchObject({ status: "taken", reason: "public_profile_exists", completed: true });
-    const [url, init] = (f.mock.calls as unknown[][])[0] as [string, RequestInit];
-    expect(url).toBe("https://youtube.googleapis.com/youtube/v3/channels?part=id&forHandle=%40abcd");
-    expect(init.headers).toMatchObject({ "x-goog-api-key": "k" });
-    expect(await yt(reply(200, list()))).toMatchObject({ status: "unconfirmed", reason: "no_account_found", completed: true });
-    expect(await yt(reply(200, { hello: 1 }))).toMatchObject({ completed: false });
-  });
-  it("no key, a bad key and a used-up quota never look like an answer", async () => {
-    const f = reply(200, list());
-    expect(await createYouTubeVerifier({ fetchImpl: f as unknown as typeof fetch }).check("abcd")).toMatchObject({ reason: "disabled", completed: false });
-    expect(f).not.toHaveBeenCalled();
-    expect(await yt(reply(400, { error: { details: [{ reason: "API_KEY_INVALID" }] } }))).toMatchObject({ reason: "blocked", completed: false, pauseSeconds: 600 });
-    const q = await yt(reply(403, { error: { errors: [{ reason: "quotaExceeded" }] } }));
-    expect(q).toMatchObject({ reason: "rate_limited", completed: false });
-    expect(q.pauseSeconds).toBeGreaterThan(60);
-    expect(secondsToPacificMidnight(new Date("2026-12-24T07:00:00Z"))).toBe(3660);
-    expect(secondsToPacificMidnight(new Date("2026-12-24T08:00:00Z"))).toBe(86460);
   });
 });
