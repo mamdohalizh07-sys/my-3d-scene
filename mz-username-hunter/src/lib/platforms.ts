@@ -1,7 +1,7 @@
 // Username rules per platform. Pure module: used by browser, server and tests.
 // If a platform changes its rules, this is the only file to edit.
 
-export const PLATFORMS = ["tiktok", "snapchat"] as const;
+export const PLATFORMS = ["tiktok", "youtube", "snapchat"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export type NameStatus = "available_confirmed" | "taken" | "invalid" | "unconfirmed";
@@ -12,6 +12,7 @@ export type RuleViolation =
   | "too_long"
   | "bad_characters"
   | "must_start_with_letter"
+  | "bad_start"
   | "bad_ending"
   | "too_many_symbols";
 
@@ -23,6 +24,8 @@ export interface PlatformRules {
   startsWithLetter: boolean;
   /** Characters the name may not end with. */
   forbiddenEnd: readonly string[];
+  /** Characters the name may not begin with. */
+  forbiddenStart?: readonly string[];
   maxSymbols: number;
   /** Whether an official endpoint exists that can prove a name is taken. */
   autoCheck: boolean;
@@ -40,6 +43,19 @@ export const RULES: Record<Platform, PlatformRules> = {
     maxSymbols: Infinity,
     autoCheck: true,
     profileUrl: (n) => `https://www.tiktok.com/@${encodeURIComponent(n)}`,
+  },
+  // Handles: support.google.com/youtube/answer/11585688
+  youtube: {
+    label: "YouTube",
+    minLength: 3,
+    maxLength: 30,
+    symbols: ["_", "-", "."],
+    startsWithLetter: false,
+    forbiddenStart: ["_", "-", "."],
+    forbiddenEnd: ["_", "-", "."],
+    maxSymbols: Infinity,
+    autoCheck: true,
+    profileUrl: (n) => `https://www.youtube.com/@${encodeURIComponent(n)}`,
   },
   snapchat: {
     label: "Snapchat",
@@ -65,6 +81,7 @@ export function validateUsername(platform: Platform, name: string): RuleViolatio
     symbols++;
   }
   if (r.startsWithLetter && !/^[a-z]/.test(name)) return "must_start_with_letter";
+  if (r.forbiddenStart?.includes(name[0])) return "bad_start";
   if (r.forbiddenEnd.includes(name[name.length - 1])) return "bad_ending";
   if (symbols > r.maxSymbols) return "too_many_symbols";
   return null;

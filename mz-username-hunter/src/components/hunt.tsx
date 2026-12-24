@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { generate, generateSchema, LENGTHS, STYLES, type Style } from "@/lib/generator";
 import { num } from "@/lib/i18n";
-import { PLATFORMS, RULES, type Platform } from "@/lib/platforms";
+import { RULES, type Platform } from "@/lib/platforms";
 import { GUEST_CHECKS, HUNT_TARGETS, type HuntReply, type ResultRow } from "@/lib/types";
 import { BackgroundHunt } from "./background-hunt";
 import { call, fill, RequestError, useErrorText, useUi } from "./i18n";
@@ -13,7 +13,7 @@ const GUEST_MAX = 20;
 type Length = (typeof LENGTHS)[number];
 interface Reply { searchId: string; results: ResultRow[]; exhausted: boolean; limitedByQuota: boolean; remaining: number }
 
-export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number; hunt: HuntReply | null } }) {
+export function Hunt({ member, platforms, guestChecks = false }: { platforms: Platform[]; guestChecks?: boolean; member?: { maxBatch: number; genLeft: number; checkLeft: number; hunt: HuntReply | null } }) {
   const { t, locale } = useUi();
   const h = t.hunt;
   const errorText = useErrorText();
@@ -124,7 +124,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
     <div className="hunt">
       <form className="panel form" onSubmit={submit} noValidate>
         <fieldset><legend className="legend">{h.platform}</legend>
-          {seg("platform", PLATFORMS, platform, setPlatform, (p) => RULES[p].label)}
+          {seg("platform", platforms, platform, setPlatform, (p) => RULES[p].label)}
         </fieldset>
         {canHunt && (
           <fieldset><legend className="legend">{t.autoHunt.how}</legend>
@@ -206,7 +206,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
           <h2 id="results-title">{h.resultsTitle}</h2>
           {total !== undefined && total > 0 && <span className="muted small" role="status">{fill(h.found, { n: num(total) })}</span>}
         </div>
-        <p className="msg warn small">{platform === "snapchat" ? h.snapMode : h.tiktokMode}</p>
+        <p className="msg warn small">{h.modes[platform]}</p>
         {reply?.limitedByQuota && <p className="msg warn">{h.limited}</p>}
         {total === 0 ? <p className="msg warn" role="status">{h.none}</p> : exhausted && total !== undefined && <p className="msg">{h.exhausted}</p>}
         {hunting && member && (
@@ -214,7 +214,7 @@ export function Hunt({ member, guestChecks = false }: { guestChecks?: boolean; m
         )}
         {total === undefined && !hunting && <div className="panel empty"><p>{h.empty}</p></div>}
         {!member && !!total && (
-          <><GuestNames key={run} auto={auto} names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
+          <><GuestNames key={run} platform={guest!.platform} auto={auto} names={guest!.names} canCheck={guestChecks && RULES[guest!.platform].autoCheck} /><Link className="btn" href={`/${locale}/signup`}>{h.guestCta}</Link></>
         )}
         {member && !!total && <NameList key={reply!.searchId} auto={auto && left.check > 0} initial={reply!.results} onQuota={(check) => setLeft((l) => ({ ...l, check }))} />}
       </section>

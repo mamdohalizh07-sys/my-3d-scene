@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { RULES } from "@/lib/platforms";
+import { RULES, type Platform } from "@/lib/platforms";
 import { CHECK_BATCH, type CheckReply, type GuestCheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
 import { call, fill, RequestError, Time, useErrorText, useUi } from "./i18n";
 import { Icon } from "./icons";
@@ -66,7 +66,7 @@ async function runChecks(ids: string[], o: {
 }
 
 /** Names from the guest trial: nothing is stored, a check answers on the spot. */
-export function GuestNames({ names, canCheck, auto }: { names: { username: string; score: number }[]; canCheck: boolean; auto: boolean }) {
+export function GuestNames({ platform, names, canCheck, auto }: { platform: Platform; names: { username: string; score: number }[]; canCheck: boolean; auto: boolean }) {
   const { t } = useUi();
   const errorText = useErrorText();
   const copy = useCopy();
@@ -77,6 +77,7 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
   const gone = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
+  const openIn = fill(t.result.openIn, { p: RULES[platform].label });
   /** Three at a time. The first refusal ends the run and is explained once. */
   async function check(list: string[]) {
     const queue = [...list];
@@ -90,7 +91,7 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
         const username = queue.shift()!;
         mark(username, true);
         try {
-          const r = await call<GuestCheckReply>("/api/guest-check", "POST", { username });
+          const r = await call<GuestCheckReply>("/api/guest-check", "POST", { platform, username });
           if (r.completed) setAnswers((a) => ({ ...a, [username]: r }));
           else halt(t.reason[r.reason]);
         } catch (e) {
@@ -122,7 +123,7 @@ export function GuestNames({ names, canCheck, auto }: { names: { username: strin
                   </button>
                 )}
                 {a?.status === "unconfirmed" && (
-                  <a className="btn sm" href={RULES.tiktok.profileUrl(n.username)} target="_blank" rel="noopener noreferrer" aria-label={`${t.result.openTikTok}: ${n.username}`}>{t.result.openTikTok}</a>
+                  <a className="btn sm" href={RULES[platform].profileUrl(n.username)} target="_blank" rel="noopener noreferrer" aria-label={`${openIn}: ${n.username}`}>{openIn}</a>
                 )}
                 <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
               </div>

@@ -8,7 +8,7 @@ const names = (over: Partial<GenerateParams> = {}, seen?: Set<string>) =>
   generate(make(over), seen).candidates.map((c) => c.username);
 
 describe("generator", () => {
-  for (const platform of ["tiktok", "snapchat"] as const)
+  for (const platform of ["tiktok", "youtube", "snapchat"] as const)
     for (const length of [3, 4, 5, 6])
       for (const style of ["random", "pronounceable", "pattern"] as const)
         it(`${platform} ${length} ${style}: full batch, unique, valid`, () => {
@@ -68,6 +68,7 @@ describe("platform rules", () => {
   it.each([
     ["tiktok", "ab_c", null], ["tiktok", "abc.", "bad_ending"], ["tiktok", "a-bc", "bad_characters"],
     ["tiktok", "1abc", null], ["tiktok", "a", "too_short"], ["tiktok", "a".repeat(25), "too_long"],
+    ["youtube", "_abc", "bad_start"], ["youtube", "abc-", "bad_ending"], ["youtube", "a.bc", null], ["youtube", "ab", "too_short"],
     ["snapchat", "1abc", "must_start_with_letter"], ["snapchat", "a_b.c", "too_many_symbols"],
     ["snapchat", "abc-", "bad_ending"], ["snapchat", "ab-c", null], ["snapchat", "a".repeat(16), "too_long"],
   ] as const)("%s %s -> %s", (p, n, want) => expect(validateUsername(p, n)).toBe(want));

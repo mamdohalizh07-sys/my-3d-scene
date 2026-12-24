@@ -76,7 +76,7 @@ describe("row level security", () => {
     ["consume_quota", { p_user: randomUUID(), p_kind: "check", p_amount: 1 }], ["refund_quota", { p_user: randomUUID(), p_kind: "check", p_amount: 1 }],
     ["hit_rate_limit", { p_key: "x", p_limit: 1, p_window_seconds: 60 }], ["admin_stats", {}], ["admin_list_users", { p_search: "", p_limit: 1, p_offset: 0 }],
     ["effective_plan", { p_user: randomUUID() }], ["store_results", { p_user: randomUUID(), p_search: randomUUID(), p_platform: "tiktok", p_names: [], p_scores: [], p_limit: 1 }],
-    ["claim_hunt", { p_seconds: 1 }], ["hunt_progress", { p_hunt: randomUUID() }], ["wake_hunts", {}],
+    ["claim_hunt", { p_seconds: 1 }], ["hunt_progress", { p_hunt: randomUUID() }], ["wake_hunts", {}], ["forget_old_youtube_answers", {}],
   ])("%s is server-only", async (fn, args) => {
     expect((await a.db.rpc(fn, args)).error?.code).toBe("42501");
     expect((await anon.rpc(fn, args)).error?.code).toBe("42501");
@@ -133,6 +133,21 @@ describe("limits", () => {
     expect((await admin.from("hunts").insert(row)).error?.code).toBe("23505");
     const claims = await Promise.all(Array.from({ length: 5 }, () => admin.rpc("claim_hunt", { p_seconds: 60 })));
     expect(claims.flatMap((c) => c.data).filter((h) => h.user_id === a.id)).toHaveLength(1);
+  });
+  it("YouTube answers are forgotten before 30 days, the user's own notes are not", async () => {
+    const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
+    const base = { user_id: a.id, status: "taken", last_checked_at: old };
+    await admin.from("results").insert([
+      { ...base, platform: "youtube", username: "ytold", method: "official_api", reason: "public_profile_exists" },
+      { ...base, platform: "youtube", username: "ytown", method: "manual", reason: "manual_taken" },
+      { ...base, platform: "tiktok", username: "ytold", method: "official_api", reason: "public_profile_exists" },
+    ]);
+    expect((await admin.rpc("forget_old_youtube_answers")).error).toBeNull();
+    const { data } = await admin.from("results").select("platform, username, status").eq("user_id", a.id).like("username", "yt%").order("platform").order("username");
+    expect(data).toEqual([
+      { platform: "tiktok", username: "ytold", status: "taken" },
+      { platform: "youtube", username: "ytold", status: "unconfirmed" }, { platform: "youtube", username: "ytown", status: "taken" },
+    ]);
   });
   it("deleting the login removes every trace", async () => {
     await admin.auth.admin.deleteUser(b.id);

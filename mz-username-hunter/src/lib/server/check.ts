@@ -4,14 +4,18 @@ import { validateUsername, type Platform } from "../platforms";
 import { RESULT_COLUMNS, type CheckReply, type GuestCheckReply, type ResultRow } from "../types";
 import { createSnapchatVerifier } from "../verify/snapchat";
 import { createTikTokVerifier } from "../verify/tiktok";
+import { createYouTubeVerifier } from "../verify/youtube";
 import type { CheckOutcome, PlatformVerifier } from "../verify/types";
 import { ApiError, logActivity, must, rateLimit } from "./api";
 import { logError } from "./log";
 
 const verifiers: Record<Platform, PlatformVerifier> = {
   tiktok: createTikTokVerifier({ endpoint: process.env.TIKTOK_OEMBED_URL || undefined }),
+  youtube: createYouTubeVerifier({ apiKey: process.env.YOUTUBE_API_KEY || undefined, endpoint: process.env.YOUTUBE_API_URL || undefined }),
   snapchat: createSnapchatVerifier(),
 };
+/** The admin's switch for each platform that is checked automatically. */
+const isOn = (settings: Record<string, unknown>, p: Platform) => settings[`${p}_check_enabled`] !== false;
 
 /** Names asked about at the same moment, per request. */
 const PARALLEL = 5;
@@ -41,26 +45,26 @@ async function pauseProvider(admin: SupabaseClient, platform: Platform, outcome:
   });
 }
 
-/** One TikTok check for a visitor. Same switches, pauses and limits as members. */
-export async function checkAsGuest(admin: SupabaseClient, username: string, takeTurn: () => Promise<boolean>): Promise<GuestCheckReply> {
+/** One check for a visitor. Same switches, pauses and limits as members. */
+export async function checkAsGuest(admin: SupabaseClient, platform: Platform, username: string, takeTurn: () => Promise<boolean>): Promise<GuestCheckReply> {
   const reply = ({ status, reason, completed }: CheckOutcome): GuestCheckReply => ({ status, reason, completed });
-  if (validateUsername("tiktok", username)) return { status: "invalid", reason: "rule_violation", completed: true };
+  if (validateUsername(platform, username)) return { status: "invalid", reason: "rule_violation", completed: true };
   const [settingsR, stateR] = await Promise.all([
     admin.from("app_settings").select("*").single(),
-    admin.from("provider_state").select("paused_until, page_paused_until").eq("platform", "tiktok").single(),
+    admin.from("provider_state").select("paused_until, page_paused_until").eq("platform", platform).single(),
   ]);
   const settings = must(settingsR);
-  if (!settings.tiktok_check_enabled) return reply(skipped("disabled"));
+  if (!isOn(settings, platform)) return reply(skipped("disabled"));
   const { paused_until, page_paused_until } = must(stateR);
   if (future(paused_until)) return reply(skipped("paused"));
   if (!(await takeTurn())) throw new ApiError("quota_guest", 429);
   // Visitors share at most half of the site's budget, so members always get through.
   const perMinute = settings.global_checks_per_minute;
-  if (!(await rateLimit("provider:tiktok:guests", Math.floor(perMinute / 2))) || !(await rateLimit("provider:tiktok", perMinute))) {
+  if (!(await rateLimit(`provider:${platform}:guests`, Math.floor(perMinute / 2))) || !(await rateLimit(`provider:${platform}`, perMinute))) {
     return reply(skipped("rate_limited"));
   }
-  const outcome = await verifiers.tiktok.check(username, { readPage: settings.tiktok_page_check_enabled && !future(page_paused_until) });
-  await pauseProvider(admin, "tiktok", outcome);
+  const outcome = await verifiers[platform].check(username, { readPage: settings.tiktok_page_check_enabled && !future(page_paused_until) });
+  await pauseProvider(admin, platform, outcome);
   return reply(outcome);
 }
 
@@ -92,7 +96,7 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
     if (!verifier.usesNetwork) done.push({ row, outcome: await verifier.check(row.username), ms: null });
     else if ((row.method === "official_api" || row.method === "public_page") && age < settings.recheck_cooldown_seconds) {
       reply.results.push({ row, notice: "cooldown", waitSeconds: Math.ceil(settings.recheck_cooldown_seconds - age) });
-    } else if (!settings.tiktok_check_enabled) reply.results.push({ row, notice: "disabled" });
+    } else if (!isOn(settings, row.platform)) reply.results.push({ row, notice: "disabled" });
     else if (paused.has(row.platform)) reply.results.push({ row, notice: "paused" });
     else queue.push(row);
   }
@@ -109,12 +113,13 @@ export async function checkResults(admin: SupabaseClient, userId: string, ids: s
     let unused = q.granted;
     const deadline = Date.now() + 5000; // well inside common serverless limits
     const worker = async () => {
-      while (queue.length && !paused.has("tiktok")) {
+      while (queue.length) {
         if (Date.now() > deadline) {
           reply.stopped ??= "time";
           return;
         }
         const row = queue.shift()!;
+        if (paused.has(row.platform)) continue;
         const pace = settings.global_checks_per_minute;
         // Hunts leave a quarter of the pace to people checking by hand.
         if ((opts.background && !(await rateLimit(`provider:${row.platform}:hunts`, Math.ceil(pace * 0.75))))
