@@ -116,10 +116,10 @@ describe("limits", () => {
   it("a personal check limit is for that user only, and users cannot set it", async () => {
     const limit = async (id: string) => (await admin.rpc("effective_plan", { p_user: id })).data.daily_check_limit;
     expect((await b.db.from("subscriptions").update({ check_limit_override: 9999 }).eq("user_id", b.id)).error).not.toBeNull();
-    expect((await admin.from("subscriptions").update({ check_limit_override: 5000 }).eq("user_id", b.id)).error).toBeNull();
-    expect(await limit(b.id)).toBe(5000);
+    expect((await admin.from("subscriptions").update({ check_limit_override: 1000000 }).eq("user_id", b.id)).error).toBeNull();
+    expect(await limit(b.id)).toBe(1000000);
     expect(await limit(a.id)).toBe(20);
-    expect((await admin.rpc("consume_quota", { p_user: b.id, p_kind: "check", p_amount: 300 })).data[0]).toMatchObject({ granted: 300, quota: 5000 });
+    expect((await admin.rpc("consume_quota", { p_user: b.id, p_kind: "check", p_amount: 300 })).data[0]).toMatchObject({ granted: 300, quota: 1000000 });
     expect((await admin.from("plans").select("daily_check_limit").eq("id", "pro").single()).data).toEqual({ daily_check_limit: 200 });
   });
   it("deleting the login removes every trace", async () => {
