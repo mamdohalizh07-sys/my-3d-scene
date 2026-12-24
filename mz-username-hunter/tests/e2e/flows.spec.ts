@@ -78,6 +78,38 @@ test("sign up, confirm by e-mail, recover the password, delete the account", asy
   await expect(page).toHaveURL(/login/);
 });
 
+test("e-mail links work in another browser, and a used link says so", async ({ page, browser }) => {
+  const email = newEmail();
+  await page.goto("/ar/signup");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(PASSWORD);
+  await page.locator("form button.primary").click();
+  await expect(page.locator(".msg.ok")).toContainText(email);
+  const confirm = await mailLink(email);
+  const mailApp = await (await browser.newContext()).newPage();
+  await mailApp.goto(confirm);
+  await mailApp.waitForURL("**/ar/hunt");
+
+  await page.goto("/ar/forgot-password");
+  await page.locator("#email").fill(email);
+  await page.locator("form button.primary").click();
+  await expect(page.locator(".msg.ok")).toBeVisible();
+  const recover = await mailLink(email);
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(recover);
+  await other.waitForURL("**/ar/reset-password");
+  expect(other.url()).not.toContain("access_token");
+  await other.getByLabel("إظهار كلمة المرور").check();
+  await expect(other.locator("#password")).toHaveAttribute("type", "text");
+  await other.locator("#password").fill("NewPassw0rd1");
+  await other.locator("form button.primary").click();
+  await other.waitForURL(/password_updated|\/hunt/);
+
+  await page.goto(recover);
+  await page.waitForURL(/link_invalid/);
+  await expect(page.locator(".msg.warn")).toContainText("نسيت كلمة المرور؟");
+});
+
 test("member: hunt, check, manual confirm, favourite, filter, export, history", async ({ page }) => {
   const u = await createUser();
   await login(page, u.email);

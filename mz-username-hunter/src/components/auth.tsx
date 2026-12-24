@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { supabaseBrowser } from "@/lib/supabase/browser";
+import { supabaseBrowser, supabaseMailer } from "@/lib/supabase/browser";
 import { fill, useUi } from "./i18n";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
@@ -12,6 +12,7 @@ export function AuthForm({ mode, notice }: { mode: Mode; notice?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [visible, setVisible] = useState(false);
   const heading = { login: a.loginTitle, signup: a.signupTitle, forgot: a.forgotTitle, reset: a.resetTitle }[mode];
   const submitText = { login: a.login, signup: a.signup, forgot: a.sendLink, reset: a.updatePassword }[mode];
 
@@ -42,7 +43,7 @@ export function AuthForm({ mode, notice }: { mode: Mode; notice?: string }) {
     setBusy(true);
     try {
       const auth = supabaseBrowser().auth;
-      const back = `${location.origin}/auth/callback?lang=${locale}`;
+      const back = `${location.origin}/${locale}/auth-link`;
       if (mode === "login") {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -50,15 +51,15 @@ export function AuthForm({ mode, notice }: { mode: Mode; notice?: string }) {
         return;
       }
       if (mode === "signup") {
-        const { data, error } = await auth.signUp({
+        const { data, error } = await supabaseMailer().auth.signUp({
           email, password, options: { emailRedirectTo: back, data: { display_name: String(f.get("name") ?? "").trim().slice(0, 60), locale } },
         });
         if (error) throw error;
-        if (data.session) { location.assign(`/${locale}/hunt`); return; }
+        if (data.session) { await auth.setSession(data.session); location.assign(`/${locale}/hunt`); return; }
         setDone(fill(a.checkEmail, { email }));
       }
       if (mode === "forgot") {
-        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: `${back}&next=reset` });
+        const { error } = await supabaseMailer().auth.resetPasswordForEmail(email, { redirectTo: back });
         if (error) throw error;
         setDone(a.resetSent);
       }
@@ -93,7 +94,8 @@ export function AuthForm({ mode, notice }: { mode: Mode; notice?: string }) {
           {mode !== "forgot" && (
             <div className="field">
               <label htmlFor="password">{mode === "reset" ? a.newPassword : a.password}</label>
-              <input id="password" name="password" type="password" dir="ltr" className="input" maxLength={72} autoComplete={mode === "login" ? "current-password" : "new-password"} aria-describedby={mode === "login" ? undefined : "pw-hint"} />
+              <input id="password" name="password" type={visible ? "text" : "password"} dir="ltr" className="input" maxLength={72} autoComplete={mode === "login" ? "current-password" : "new-password"} aria-describedby={mode === "login" ? undefined : "pw-hint"} />
+              <label className="check small"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> {a.showPassword}</label>
               {mode !== "login" && <p id="pw-hint" className="small muted">{a.passwordHint}</p>}
             </div>
           )}

@@ -102,11 +102,11 @@ export const en: Dict = {
   },
   auth: {
     loginTitle: "Log in", signupTitle: "Create an account", forgotTitle: "Recover your password", resetTitle: "New password",
-    name: "Name", email: "Email", password: "Password", newPassword: "New password", passwordHint: "At least 8 characters, with letters and digits.",
+    name: "Name", email: "Email", password: "Password", newPassword: "New password", showPassword: "Show password", passwordHint: "At least 8 characters, with letters and digits.",
     login: "Log in", signup: "Create account", sendLink: "Send recovery link", updatePassword: "Save password", working: "One moment…",
     noAccount: "No account yet?", haveAccount: "Already have an account?", forgot: "Forgot your password?", agree: "By creating an account you agree to the", and: "and",
-    checkEmail: "We sent a link to {email}. Open it in this browser to activate your account.", resetSent: "If that email is registered, a recovery link will arrive within minutes.", passwordUpdated: "Password changed.",
-    linkInvalid: "That link has expired, was already used, or was opened in another browser. Log in or request a new one.", accountDeleted: "Your account and all your data are deleted.",
+    checkEmail: "We sent a link to {email}. Open it to activate your account. If you already have an account with this email, no message will arrive: log in or recover your password.", resetSent: "If that email is registered, a recovery link will arrive within minutes.", passwordUpdated: "Password changed.",
+    linkInvalid: "That link has expired or was already used. Try logging in, or choose “Forgot your password?” to get a new one.", accountDeleted: "Your account and all your data are deleted.",
     errors: {
       invalid_credentials: "That email and password don't match. Check them or recover your password.", email_not_confirmed: "Activate your account first using the link in your email.",
       weak_password: "The password needs at least 8 characters, with letters and digits.", same_password: "Choose a password different from the old one.", rate: "Too many attempts. Wait a minute and try again.",
