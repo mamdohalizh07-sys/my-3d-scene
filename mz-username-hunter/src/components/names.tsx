@@ -1,0 +1,225 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RULES } from "@/lib/platforms";
+import { CHECK_BATCH, type CheckReply, type NoticeReason, type ResultRow } from "@/lib/types";
+import { call, fill, RequestError, Time, useErrorText, useUi } from "./i18n";
+import { Icon } from "./icons";
+import { StatusTag } from "./status";
+
+function useCopy() {
+  const { t, toast } = useUi();
+  return useCallback(async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(t.result.copied);
+    } catch {
+      toast(t.result.copyFailed);
+    }
+  }, [t, toast]);
+}
+
+/** Names from the guest trial: nothing is stored, so there is nothing to act on but copy. */
+export function GuestNames({ names }: { names: { username: string; score: number }[] }) {
+  const { t } = useUi();
+  const copy = useCopy();
+  return (
+    <ul className="names guest">
+      {names.map((n) => (
+        <li className="name" key={n.username}>
+          <div>
+            <div className="handle">{n.username}</div>
+            <div className="meta"><StatusTag t={t} status="unchecked" /> <span title={t.result.scoreHint}>{fill(t.result.score, { n: n.score })}</span></div>
+          </div>
+          <button type="button" className="icon" aria-label={`${t.result.copy} ${n.username}`} title={t.result.copy} onClick={() => copy(n.username)}><Icon name="copy" /></button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function NameList({ initial, onQuota, dropUnfavorited }: {
+  initial: ResultRow[]; onQuota?: (remaining: number) => void; dropUnfavorited?: boolean;
+}) {
+  const { t, toast } = useUi();
+  const router = useRouter();
+  const errorText = useErrorText();
+  const copy = useCopy();
+  const [rows, setRows] = useState(initial);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [manual, setManual] = useState<ResultRow | null>(null);
+  const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []);
+
+  const patch = (row: ResultRow) => setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, ...row } : r)));
+  const noteText = (reason: NoticeReason, wait?: number) => fill(t.reason[reason], { n: wait ?? 0 });
+
+  async function check(list: ResultRow[]) {
+    stop.current = false;
+    const many = list.length > 1;
+    if (many) setProgress({ done: 0, total: list.length });
+    let done = 0;
+    try {
+      let queue = list.map((r) => r.id);
+      while (queue.length && !stop.current) {
+        const ids = queue.slice(0, CHECK_BATCH);
+        setBusy(new Set(ids));
+        setNotes((n) => Object.fromEntries(Object.entries(n).filter(([id]) => !ids.includes(id))));
+        const reply = await call<CheckReply>("/api/check", "POST", { ids });
+        for (const r of reply.results) {
+          patch(r.row);
+          if (r.notice) setNotes((n) => ({ ...n, [r.row.id]: noteText(r.notice!, r.waitSeconds) }));
+        }
+        const answered = new Set(reply.results.map((r) => r.row.id));
+        queue = queue.filter((id) => !answered.has(id));
+        done += answered.size;
+        if (many) setProgress({ done, total: list.length });
+        if (reply.remaining !== null) onQuota?.(reply.remaining);
+        // The platform asked us to slow down: carrying on would only fail.
+        if (reply.results.some((r) => r.notice && ["paused", "blocked", "rate_limited", "disabled", "network_error"].includes(r.notice))) {
+          if (many) toast(noteText(reply.results.find((r) => r.notice)!.notice!));
+          return;
+        }
+        if (reply.stopped === "quota") throw new RequestError("quota_check");
+        if (!answered.size) return;
+      }
+      if (many && !stop.current) toast(fill(t.result.checkDone, { n: done }));
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(new Set());
+      setProgress(null);
+    }
+  }
+
+  async function toggleFavorite(r: ResultRow) {
+    const on = !r.is_favorite;
+    patch({ ...r, is_favorite: on });
+    try {
+      await call(`/api/favorites/${r.id}`, on ? "PUT" : "DELETE");
+      if (!on && dropUnfavorited) {
+        setRows((rs) => rs.filter((x) => x.id !== r.id));
+        router.refresh();
+      }
+      toast(on ? t.result.favAdded : t.result.favRemoved);
+    } catch (e) {
+      patch({ ...r, is_favorite: !on });
+      toast(errorText(e));
+    }
+  }
+
+  async function remove(r: ResultRow) {
+    try {
+      await call(`/api/results/${r.id}`, "DELETE");
+      setRows((rs) => rs.filter((x) => x.id !== r.id));
+      toast(fill(t.result.removed, { name: r.username }));
+      router.refresh();
+    } catch (e) {
+      toast(errorText(e));
+    }
+  }
+
+  const checkable = rows.filter((r) => RULES[r.platform].autoCheck && !r.last_checked_at);
+
+  return (
+    <div className="stack">
+      {(checkable.length > 1 || progress) && (
+        <div className="row" aria-live="polite">
+          {progress ? (
+            <>
+              <span className="row small"><span className="spin" aria-hidden="true" />{fill(t.result.checkProgress, progress)}</span>
+              <button type="button" className="btn sm" onClick={() => { stop.current = true; }}>{t.result.stop}</button>
+            </>
+          ) : (
+            <button type="button" className="btn sm" disabled={busy.size > 0} onClick={() => check(checkable)}>{fill(t.result.checkAll, { n: checkable.length })}</button>
+          )}
+        </div>
+      )}
+      <ul className="names">
+        {rows.map((r) => {
+          const working = busy.has(r.id);
+          const auto = RULES[r.platform].autoCheck;
+          const act = (label: string) => ({ type: "button" as const, className: "icon", "aria-label": `${label}: ${r.username}`, title: label });
+          return (
+            <li className="name" key={r.id} data-name={r.username}>
+              <div>
+                <div className="handle">{r.username}</div>
+                <div className="meta">
+                  {RULES[r.platform].label}<span aria-hidden="true"> · </span><span title={t.result.scoreHint}>{fill(t.result.score, { n: r.score })}</span>
+                  <br />{t.reason[r.reason]}
+                  {r.last_checked_at && <><br />{t.result.lastChecked}: <Time iso={r.last_checked_at} /></>}
+                </div>
+              </div>
+              <StatusTag t={t} status={r.last_checked_at ? r.status : "unchecked"} />
+              <div className="acts">
+                {auto && (
+                  <button type="button" className="btn sm" disabled={busy.size > 0 || !!progress} aria-label={`${r.last_checked_at ? t.result.recheck : t.result.check}: ${r.username}`} onClick={() => check([r])}>
+                    {working ? <><span className="spin" aria-hidden="true" />{t.result.checking}</> : r.last_checked_at ? t.result.recheck : t.result.check}
+                  </button>
+                )}
+                <button type="button" className="btn sm" aria-label={`${t.result.manual}: ${r.username}`} onClick={() => setManual(r)}>
+                  {!auto && r.last_checked_at ? t.result.recheck : t.result.manual}
+                </button>
+                <span className="grow" />
+                <button {...act(r.is_favorite ? t.result.unfavorite : t.result.favorite)} aria-pressed={!!r.is_favorite} onClick={() => toggleFavorite(r)}><Icon name="star" /></button>
+                <button {...act(t.result.copy)} onClick={() => copy(r.username)}><Icon name="copy" /></button>
+                <a className="icon" href={RULES[r.platform].profileUrl(r.username)} target="_blank" rel="noopener noreferrer" aria-label={`${t.result.open}: ${r.username}`} title={t.result.open}><Icon name="external" /></a>
+                <button {...act(t.result.remove)} onClick={() => remove(r)}><Icon name="trash" /></button>
+              </div>
+              {notes[r.id] && <p className="note" role="status">{notes[r.id]}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      {manual && <ManualDialog row={manual} onClose={() => setManual(null)} onSaved={(row) => {
+        patch(row);
+        setNotes((n) => Object.fromEntries(Object.entries(n).filter(([id]) => id !== row.id)));
+        toast(t.manual.recorded);
+      }} />}
+    </div>
+  );
+}
+
+function ManualDialog({ row, onClose, onSaved }: { row: ResultRow; onClose: () => void; onSaved: (r: ResultRow) => void }) {
+  const { t } = useUi();
+  const errorText = useErrorText();
+  const copy = useCopy();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { ref.current?.showModal(); }, []);
+
+  async function save(outcome: "available" | "taken") {
+    setBusy(true);
+    setError("");
+    try {
+      const { row: updated } = await call<{ row: ResultRow }>(`/api/results/${row.id}`, "PATCH", { outcome });
+      onSaved(updated);
+      ref.current?.close();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+  const [before, after] = t.manual.title.split("{name}");
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="manual-title">
+      <div className="stack">
+        <h2 id="manual-title">{before}<span className="mono">{row.username}</span>{after}</h2>
+        <p className="muted">{t.manual.intro}</p>
+        <ol className="steps">{t.manual[row.platform].map((s) => <li key={s}><span>{s}</span></li>)}</ol>
+        <button type="button" className="btn" onClick={() => copy(row.username)}><Icon name="copy" />{t.result.copy}</button>
+        <p className="msg warn small">{t.manual.warning}</p>
+        <h3>{t.manual.ask}</h3>
+        {error && <p className="msg err" role="alert">{error}</p>}
+        <div className="row">
+          <button type="button" className="btn" disabled={busy} onClick={() => save("available")}>{t.manual.available}</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => save("taken")}>{t.manual.taken}</button>
+          <button type="button" className="linkbtn" style={{ minHeight: 44 }} onClick={() => ref.current?.close()}>{t.common.close}</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}

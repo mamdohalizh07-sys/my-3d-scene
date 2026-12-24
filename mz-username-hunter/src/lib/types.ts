@@ -1,0 +1,26 @@
+import type { CheckMethod, NameStatus, Platform } from "./platforms";
+import type { CheckReason } from "./verify/types";
+
+export interface ResultRow {
+  id: string;
+  platform: Platform;
+  username: string;
+  score: number;
+  status: NameStatus;
+  method: CheckMethod;
+  reason: CheckReason;
+  last_checked_at: string | null;
+  created_at: string;
+  is_favorite?: boolean;
+}
+
+export type NoticeReason = CheckReason | "cooldown" | "kept_manual";
+export interface CheckReply {
+  results: { row: ResultRow; notice: NoticeReason | null; waitSeconds?: number }[];
+  remaining: number | null;
+  /** Why some names were left out: no quota, or time to answer the browser. */
+  stopped: "quota" | "time" | null;
+}
+export const RESULT_COLUMNS = "id, platform, username, score, status, method, reason, last_checked_at, created_at";
+/** Names per request; the browser sends larger selections in slices. */
+export const CHECK_BATCH = 5;
